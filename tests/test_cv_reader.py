@@ -23,6 +23,7 @@ import cv_checks
 import cv_fields
 import cv_read
 import cv_text
+import doc_split
 import ocr_rapid
 
 try:
@@ -299,6 +300,89 @@ class PageLabels(unittest.TestCase):
             self.assertEqual(all_pages["pages"][13]["label"]["kind"], "blank")
             self.assertEqual(len(list(folder.glob("*.json"))), 2)
             self.assertEqual(cv_read.cached_text(path, folder, None, "eng", 12), limited)
+
+
+class DocSplit(unittest.TestCase):
+    @staticmethod
+    def groups(pages, source="invented.pdf"):
+        return doc_split.propose(pages, source)
+
+    @staticmethod
+    def summary(result):
+        return [(d["kind"], d["pages"]) for d in result["documents"]]
+
+    def test_neighbours_doubt_and_aadhaar_limit(self):
+        bank = document("State Bank of India\nPassbook")
+        card = document(ID_CARD)
+        unsure = document("Unclassified fragment")
+        group = self.groups([bank, unsure, bank, card, card, card, unsure, bank])
+        self.assertEqual(self.summary(group), [("bank", [1, 2, 3]), ("aadhaar", [4, 5]), ("aadhaar", [6]),
+                                               ("other", [7]), ("bank", [8])])
+        self.assertIn("matching-neighbours", group["documents"][0]["reasons"])
+        self.assertEqual(group["documents"][0]["confidence"], "low")
+        self.assertEqual(group["dropped"], [])
+        self.assertEqual(self.groups([]), {"documents": [], "dropped": []})
+
+    def test_certificates_need_continuation_evidence(self):
+        pages = [document(text) for text in ("WPQ Certificate No. WX-101", "Page 2 of 2",
+                                             "WPQ Certificate No. WX-102", "WPQ Certificate No. WX-102",
+                                             "WPQ Certificate No. WX-103", "Signature",
+                                             "IBR Certificate No. IB-201", "IBR Certificate No. IB-202")]
+        result = self.groups(pages)
+        self.assertEqual([d["pages"] for d in result["documents"]], [[1, 2], [3, 4], [5, 6], [7], [8]])
+        self.assertEqual([d["subtype"] for d in result["documents"]], ["wpq", "wpq", "wpq", "ibr", "ibr"])
+        self.assertNotIn("WX-101", str(result))
+        self.assertIn("matching-certificate-number", result["documents"][1]["reasons"])
+        numbered = self.groups([document("Certificate No. AB-123"), document("Certificate No. AB-124")])
+        self.assertEqual(self.summary(numbered), [("certificate", [1]), ("certificate", [2])])
+        self.assertEqual(numbered["documents"][0]["confidence"], "low")
+
+    def test_only_confirmed_blanks_drop_and_filename_is_a_hint(self):
+        blank = document("")
+        unread = dict(blank, source="ocr")
+        result = self.groups([blank, unread, blank])
+        self.assertEqual(result["dropped"], [1, 3])
+        self.assertEqual(self.summary(result), [("other", [2])])
+        for source in ("pan.png", "pan.docx"):
+            with self.subTest(source=source):
+                result = self.groups([document("State Bank of India\nPassbook")], source)
+                self.assertEqual(self.summary(result), [("bank", [1])])
+                self.assertEqual(result["documents"][0]["filename_hint"], "pan")
+
+    @unittest.skipUnless(pypdfium2, "PDF reader unavailable")
+    def test_invented_pdf_groups_cv_and_lists_blank(self):
+        cv = text_pdf(CV.strip().split("\n"))
+        attachment = text_pdf(["Education", "Fictional Institute and course taken",
+                               "Certificate of completion awarded after fictional studies"])
+        bank = text_pdf(["State Bank of India", "Passbook", "Invented text for a document grouping test",
+                         "All account details are intentionally fictional"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bundle.pdf"
+            packet = pypdfium2.PdfDocument.new()
+            try:
+                for data in (cv, attachment, bank):
+                    one = pypdfium2.PdfDocument(data)
+                    try:
+                        packet.import_pages(one)
+                    finally:
+                        one.close()
+                packet.new_page(300, 400).close()
+                packet.save(str(path))
+            finally:
+                packet.close()
+            result = self.groups(cv_text.read_file(path, max_pages=None)["pages"], path)
+        self.assertEqual(self.summary(result), [("cv", [1, 2]), ("bank", [3])])
+        self.assertEqual(result["dropped"], [4])
+        self.assertNotIn("Sample", str(result))
+
+    @unittest.skipUnless(pypdfium2 and cv_text.find_tesseract(), "PDF reader or OCR unavailable")
+    def test_scanned_invented_cv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scan.pdf"
+            path.write_bytes(scanned_pdf(text_pdf(CV.strip().split("\n"))))
+            pages = cv_text.read_file(path, cv_text.find_tesseract(), "eng", max_pages=None)["pages"]
+            self.assertEqual(pages[0]["source"], "ocr")
+            self.assertEqual(self.summary(self.groups(pages, path)), [("cv", [1])])
 
 
 class Documents(unittest.TestCase):
