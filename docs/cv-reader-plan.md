@@ -208,9 +208,18 @@ Zero wrong in 4 to 12 answers is encouraging, not proof; what makes the two kind
 arithmetic (a check digit) or two documents agreeing. The master-list condition (3) cannot be measured against these
 answers, since they are the master list: the numbers above are the proof's alone. Gender and PAN also have a proof but no
 known answers, so they are not cleared. Fields KRONOS checks are **not a person's checks**: `POST /checked` refuses them,
-`kronosChecked` lists them so scoring leaves them out, and "Mark work-ready" stays a person's click. Showing them in
-Server Test (KR-3) and the rule that training answers come only from a master-list match or a person's correction (KR-4)
-come next.
+`kronosChecked` lists them so scoring leaves them out, and "Mark work-ready" stays a person's click. Showing them in Server Test is KR-3.
+
+### Choosing CV-reader training answers (KR-4, D162)
+
+Select answers one field at a time. Use a value matched to a populated field in that worker's master-list record,
+or the corrected value a person explicitly saved. A blank master-list field supplies no answer. A person clicking
+"Mark work-ready" or saving a whole CV supplies no evidence that they corrected any particular field.
+
+Exclude every path marked as machine-checked in the draft's `extraction.checkedBy` or the saved record's
+`kronosChecked`. Keep the reader's original value out of the training answers even if it was marked sure and passed
+the gate. If a person later corrects that field, only the separately recorded human correction can qualify, with its
+source retained. Omit any candidate whose source cannot be established.
 
 ## From March 2027 (the new PC)
 
