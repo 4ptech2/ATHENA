@@ -232,6 +232,75 @@ class Fields(unittest.TestCase):
                          ("1991-03-05", "low"))
 
 
+class PageLabels(unittest.TestCase):
+    def label(self, text):
+        return cv_text.page_label(cv_text.mask(text), cv_text.facts_of(text))
+
+    def test_structured_signals_and_explanations(self):
+        for text, kind, reason in (
+                (ID_CARD, "aadhaar", "aadhaar-check-digit"),
+                (PASSPORT, "passport", "checked-passport-lines"),
+                ("Income Tax Department\nABCPE1234F", "pan", "pan-with-tax-heading"),
+                ("IFSC TEST0AB1234", "bank", "ifsc-code"),
+                ("State Bank of India\nPassbook", "bank", "named-bank-passbook")):
+            with self.subTest(kind=kind, reason=reason):
+                label = self.label(text)
+                self.assertEqual((label["kind"], label["confidence"]), (kind, "high"))
+                self.assertIn(reason, label["reasons"])
+                self.assertNotIn("1234", str(label["reasons"]))
+
+    def test_new_kinds_and_certificate_subtypes(self):
+        for text, kind in (("Driving Licence", "driving_licence"), ("Voter ID", "voter_id"),
+                           ("Employees State Insurance", "esic"), ("Universal Account Number", "uan_pf"),
+                           ("Statement of Marks", "marksheet"), ("Passport size photograph", "photo"),
+                           ("  \n", "blank"), ("Invented page", "other")):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.label(text)["kind"], kind)
+        for text, subtype in (("IBR certificate", "ibr"), ("WPQ certificate", "wpq"),
+                              ("Trade Test certificate", "trade_test"), ("ITI certificate", "iti"),
+                              ("Certificate", "other")):
+            self.assertEqual(self.label(text)["subtype"], subtype)
+        back = self.label("Address\n1947\nhelp@uidai.gov.in")
+        self.assertEqual((back["kind"], back["side"]), ("aadhaar", "back"))
+
+    def test_weak_signals_and_reader_precedence(self):
+        self.assertEqual(self.label("Government of India")["kind"], "other")
+        ambiguous = self.label("Driving Licence\nVoter ID")
+        self.assertEqual(ambiguous["confidence"], "low")
+        self.assertIn("competing-label", ambiguous["reasons"])
+        self.assertGreater(ambiguous["score"], 0)
+        self.assertEqual(self.label("Bank\nGovernment of India")["confidence"], "low")
+        self.assertEqual(self.label("Bank\nGovernment of India")["reasons"], ["bank-word"])
+        self.assertEqual(cv_text.page_kind("Government of India\nDriving Licence", []), "other")
+        self.assertEqual(cv_text.page_kind("Curriculum Vitae\n" + ID_CARD, cv_text.facts_of(ID_CARD)), "cv")
+
+    @unittest.skipUnless(pypdfium2, "PDF reader unavailable")
+    def test_all_pages_and_separate_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "invented.pdf"
+            source = pypdfium2.PdfDocument(text_pdf(["Statement of marks for an invented examination record",
+                                                     "Sample subjects with fictional examination results"]))
+            combined = pypdfium2.PdfDocument.new()
+            try:
+                for _ in range(13):
+                    combined.import_pages(source)
+                combined.new_page(300, 400).close()
+                combined.save(str(path))
+            finally:
+                combined.close()
+                source.close()
+            limited = cv_read.cached_text(path, folder, None, "eng", 12)
+            all_pages = cv_read.cached_text(path, folder, None, "eng", None)
+            self.assertEqual(len(limited["pages"]), 12)
+            self.assertNotIn("label", limited["pages"][0])
+            self.assertEqual(len(all_pages["pages"]), 14)
+            self.assertEqual(all_pages["pages"][12]["label"]["kind"], "marksheet")
+            self.assertEqual(all_pages["pages"][13]["label"]["kind"], "blank")
+            self.assertEqual(len(list(folder.glob("*.json"))), 2)
+            self.assertEqual(cv_read.cached_text(path, folder, None, "eng", 12), limited)
+
+
 class Documents(unittest.TestCase):
     """D150: the worker's other documents check the CV; checked numbers and passport lines make a field sure."""
 
