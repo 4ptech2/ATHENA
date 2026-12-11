@@ -31,6 +31,12 @@ recipe. `repair` examples: the request, a recipe that did not pass and the toolc
 every real failed try is kept and at most 10 mutants per pair (`--repairs-per-pair`). The contrast examples are not
 training data: they score the meaning check (Claude's, D147).
 
+**CV-reader training inputs (KR-4, D162).** This kit currently builds VCL examples. For a future CV-reader dataset,
+include a field only with evidence of a match to that worker's populated master-list field or an explicit human
+correction of that field. Exclude machine-checked paths identified by `extraction.checkedBy` or `kronosChecked`.
+Saving a draft, marking it work-ready, or finding an empty master-list field does not qualify the reader's answer.
+Keep the source with each accepted value and omit fields of unknown origin.
+
 **What is never in it.** The held-out pairs in `data/eval` (the export stops if one turns up), the real KGC samples, and
 anything not made by this repo's tools. The split into train and validation is by pair, so validation is never a recipe
 the model saw in another wording.
