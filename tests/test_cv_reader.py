@@ -1039,6 +1039,16 @@ class Service(unittest.TestCase):
         status, _, headers = self.call("GET", "/health", headers={"Origin": self.ORIGIN})
         self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (200, self.ORIGIN))
 
+    def test_refused_post_delivers_response_with_large_body(self):
+        payload = b" " * (300 * 1024)
+        for attempt in range(30):
+            with self.subTest(attempt=attempt):
+                status, answer, headers = self.call("POST", "/read", raw=payload,
+                                                    headers={"Origin": "http://elsewhere.invalid"})
+                self.assertEqual(status, 403)
+                self.assertIn("error", answer)
+                self.assertEqual(headers["Connection"], "close")
+
     def test_a_token_when_one_is_set(self):
         self.server.shutdown()
         self.server.server_close()

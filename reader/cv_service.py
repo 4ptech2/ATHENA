@@ -38,6 +38,7 @@ import re
 import secrets
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -278,8 +279,29 @@ def handler(reader, origins=(), token=None, log=True):
             if token is not None and not hmac.compare_digest(self.headers.get("X-Reader-Token", ""), token):
                 raise Refused(401, "The X-Reader-Token is missing or wrong.")
 
-        def _refused(self, refused):
+        def _refused(self, refused, unread_post=False):
             self.close_connection = True
+            if unread_post:
+                # Closing over unread POST data can reset a Windows client before it receives the refusal.
+                length = self.headers.get("Content-Length", "")
+                if length.isascii() and length.isdecimal() and len(length) <= 20:
+                    remaining = min(int(length), 1024 * 1024)
+                    deadline = time.monotonic() + 1.0
+                    previous_timeout = self.connection.gettimeout()
+                    try:
+                        while remaining:
+                            timeout = deadline - time.monotonic()
+                            if timeout <= 0:
+                                break
+                            self.connection.settimeout(timeout)
+                            chunk = self.rfile.read1(min(remaining, 64 * 1024))
+                            if not chunk:
+                                break
+                            remaining -= len(chunk)
+                    except OSError:
+                        pass  # Send the refusal if the connection still permits it.
+                    finally:
+                        self.connection.settimeout(previous_timeout)
             self._send(refused.status, {"error": refused.message}, {"Connection": "close"})
 
         def do_OPTIONS(self):   # a browser page's preflight before its POST
@@ -304,6 +326,7 @@ def handler(reader, origins=(), token=None, log=True):
                 self._refused(refused)
 
         def do_POST(self):
+            unread_post = True
             try:
                 self._check()
                 route = {"/read": reader.read, "/checked": reader.keep_checked, "/fill/xlsx": reader.fill_xlsx,
@@ -318,14 +341,16 @@ def handler(reader, origins=(), token=None, log=True):
                 if int(length) > MAX_BODY:
                     raise Refused(413, f"At most {MAX_BODY // (1024 * 1024)} MB at a time.")
                 try:
-                    body = json.loads(self.rfile.read(int(length)).decode("utf-8"))
+                    payload = self.rfile.read(int(length))
+                    unread_post = False
+                    body = json.loads(payload.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     raise Refused(400, "The body is not JSON.") from None
                 if not isinstance(body, dict):
                     raise Refused(400, "The body is a JSON object.")
                 self._send(200, route(body))
             except Refused as refused:
-                self._refused(refused)
+                self._refused(refused, unread_post=unread_post)
             except Exception as error:   # never the file's text or name: they may be a person's
                 sys.stderr.write(f"The reader failed: {type(error).__name__}\n")
                 self._refused(Refused(500, f"The reader failed ({type(error).__name__})."))
