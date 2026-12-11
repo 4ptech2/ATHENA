@@ -180,6 +180,8 @@ answer by definition. The measure here is therefore the proof alone, which is th
 The rule Boss chose ("KRONOS checks by itself") is in `reader/cv_checks.py`. A field is **checked by KRONOS** when all
 three hold, and the reader says so in `extraction.checkedBy` (by path: `{"by": "KRONOS", "proof", "master"}`, no value):
 
+D160 makes the gate and the live checks use the same table of permitted proof for each field. An unknown or misplaced label counts as label only. Both the gate and half-specific scoring stop on an invalid split label and report the number of invalid labels. Workers without a split entry belong to the held half.
+
 1. **Its kind is cleared by the gate.** `python reader/cv_read.py gate <drafts> --key <answers> --split <halves>` counts,
    per kind and per half, the answers the reader marked sure **on strong proof** (a label alone never counts). A kind
    qualifies with at least 3 on each half and none wrong. `AUTO_KINDS` in `cv_checks.py` names the kinds that do; the gate

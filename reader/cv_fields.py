@@ -17,6 +17,22 @@ SURE_ENOUGH = 75   # the OCR confidence a labelled value needs to be "high"
 # pass their own check digits. Only `cross_check` finds any of them; a value one document merely labels has none.
 AGREE, CHECK_DIGIT, PASSPORT_LINES = "documents-agree", "check-digit", "passport-lines"
 
+PROOF_BY_PATH = {
+    "personal.firstName": (AGREE,),
+    "personal.lastName": (AGREE,),
+    "personal.gender": (AGREE,),
+    "personal.dateOfBirth": (AGREE, PASSPORT_LINES),
+    "ids.Aadhaar.last4": (CHECK_DIGIT,),
+    "ids.Passport.last4": (PASSPORT_LINES,),
+    "ids.Passport.expiryDate": (PASSPORT_LINES,),
+    "ids.PAN.last4": (AGREE,),
+}
+
+
+def valid_proof(path, label):
+    return label if label in PROOF_BY_PATH.get(path, ()) else None
+
+
 MONTHS = {m: i + 1 for i, m in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))}
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"

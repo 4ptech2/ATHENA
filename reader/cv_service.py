@@ -65,6 +65,23 @@ MAX_KNOWN = 10         # entries in a request's "known"
 MAX_KNOWN_TEXT = 40    # characters in each of its values
 
 
+def _validate_checked(checked):
+    if not isinstance(checked, dict) or len(checked) > 500:
+        raise Refused(400, "checked must be an object with at most 500 entries.")
+    for path, entry in checked.items():
+        if not isinstance(path, str) or len(path) > 120:
+            raise Refused(400, "A checked field path must be text of at most 120 characters.")
+        if not isinstance(entry, dict) or entry.keys() != {"by", "at", "changed"}:
+            raise Refused(400, "Each checked entry must contain exactly by, at and changed.")
+        reviewer = entry["by"]
+        if not isinstance(reviewer, str) or not reviewer.strip() or len(reviewer) > 80:
+            raise Refused(400, "The reviewer must be nonempty text of at most 80 characters.")
+        if re.match(r"^[\W_]*kronos", reviewer, re.IGNORECASE):
+            raise Refused(400, "KRONOS checks must be listed separately in kronosChecked.")
+        if not isinstance(entry["at"], str) or not isinstance(entry["changed"], bool):
+            raise Refused(400, "A checked entry requires text for at and a boolean for changed.")
+
+
 def _known(body):
     """What the master list holds for this worker, from a request's "known" (D158): None when the request has none,
     and then KRONOS checks nothing. Only the kinds cv_checks knows are kept; the rest is ignored. Never stored."""
@@ -210,11 +227,8 @@ class Reader:
             raise Refused(400, "worker is letters, digits, - and _ (at most 64).")
         if not isinstance(body.get("saved"), dict):
             raise Refused(400, "saved is the BF CV as the checker saved it.")
-        checked = body.get("checked")
-        if isinstance(checked, dict) and any(isinstance(entry, dict) and str(entry.get("by", "")).strip().upper() == cv_checks.BY
-                                             for entry in checked.values()):
-            raise Refused(400, "KRONOS's own checks are never sent here: send only what a person approved. "
-                               "List the fields KRONOS checked and nobody changed in kronosChecked.")
+        if "checked" in body:
+            _validate_checked(body["checked"])
         by_kronos = body.get("kronosChecked")
         if by_kronos is not None and not (isinstance(by_kronos, list) and len(by_kronos) <= 200
                                           and all(isinstance(p, str) and len(p) <= 120 for p in by_kronos)):

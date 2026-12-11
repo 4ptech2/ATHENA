@@ -85,11 +85,13 @@ BlueForce's server on the same PC, never from client PCs. All bodies are JSON, U
 - Files read: `.pdf`, `.docx`, `.txt`, `.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`, `.bmp`, `.webp`; at most 12 pages a
   file.
 - `known` (optional, API 3, D158): what the master list holds for this worker, as text: `dateOfBirth` as `YYYY-MM-DD`,
-  `aadhaarLast4` and `passportLast4` as the last four characters (a masked number is fine). Send `{}` or `null` for a
+  `aadhaarLast4` and `passportLast4` as the last four characters (a masked number is fine). Send `{}` for an empty master record, or an empty string or `null` for a
   kind the list holds nothing of. At most 10 entries of 40 characters; other keys are ignored. It is only compared with
   the reading: it is never stored, logged or sent back. **Without `known`, KRONOS checks nothing.**
 
 → `200 {"worker", "bfCv", "mobile", "extraction", "files": [names read], "pageCount", "problems": ["name: why", ...]}`.
+For master-list IDs, spaces and hyphens are removed. Aadhaar accepts four digits, optionally preceded by four or eight mask characters. Passport accepts four letters or digits, optionally preceded by mask characters. Masks use X (either case) or *. A malformed nonempty value leaves that field for human review.
+
 A file that can't be read is listed in `problems`; the others are still read.
 
 `extraction.checkedBy` (D158) holds the fields KRONOS checked by itself, by field path, each
@@ -107,6 +109,8 @@ Today only `personal.dateOfBirth` and `ids.Aadhaar.last4` can be there (see "Che
 
 → `200 {"kept": "c-000123.json"}`, written to the service's checked folder (one file per worker; a later one replaces
 it). Every string in it has its identity numbers cut to the last four characters first.
+
+`checked` is optional. When supplied, it must be an object with at most 500 field paths, each at most 120 characters. Each entry contains exactly three keys: `by` (nonblank text, up to 80 characters), `at` (text) and `changed` (boolean). Invalid entries receive HTTP 400. Reviewer names beginning with KRONOS are reserved, including case, leading punctuation and whitespace variations.
 
 `checked` is for what a person approved. An entry in it with `"by": "KRONOS"` is refused with `400`, and nothing is
 kept. To say which fields KRONOS checked and the person left alone, list their paths in `"kronosChecked": [...]`
