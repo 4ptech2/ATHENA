@@ -78,14 +78,18 @@ def _share_facts(pages, others):
         page["facts"] = page["facts"] + [f for f in other["facts"] if (f["kind"], f["last4"]) not in seen]
 
 
+def manifest_paths(files):
+    """Yield each source and whether the manifest lists it as a CV."""
+    if isinstance(files, dict):
+        return [(f, True) for f in files.get("cv", [])] + [(f, False) for f in files.get("other", [])]
+    return [(f, True) for f in files]
+
+
 def read_one(files, cache, exe, lang, max_pages, rapid=False, first="tesseract"):
     """One draft from a worker's files, and the problems met. `files` is a list of CV files, or
     {"cv": [...], "other": [...]}: the other documents (ID cards, certificates) check and fill the identity fields.
     `rapid`: RapidOCR reads the scans too, and fills what the `first` engine's draft left empty (cv_fields.combine)."""
-    if isinstance(files, dict):
-        files = [(f, True) for f in files.get("cv", [])] + [(f, False) for f in files.get("other", [])]
-    else:
-        files = [(f, True) for f in files]
+    files = manifest_paths(files)
     pages, seconds, problems, count = [], [], [], 0
     for document, (file, from_cv) in enumerate(files):
         try:
@@ -631,6 +635,12 @@ def main(argv=None):
                    help="RapidOCR beside Tesseract: when installed (auto), required (on) or never (off)")
     r.add_argument("--first", choices=("tesseract", "rapid"), default="tesseract",
                    help="the engine whose draft stands; the other fills what it left empty")
+    plan = sub.add_parser("docs-plan", help="write a document review workbook from all manifest pages")
+    plan.add_argument("--manifest", required=True)
+    plan.add_argument("--out", required=True)
+    plan.add_argument("--cache", required=True)
+    plan.add_argument("--names", help="optional JSON object mapping worker keys to display names")
+    plan.add_argument("--lang", default="eng+hin")
     s = sub.add_parser("score")
     s.add_argument("drafts")
     s.add_argument("--key")
@@ -653,6 +663,14 @@ def main(argv=None):
     g.add_argument("--key", required=True)
     g.add_argument("--split", required=True)
     args = parser.parse_args(argv)
+    if args.command == "docs-plan":
+        from doc_review import write_review
+        out, cache = outside_repo(args.out), outside_repo(args.cache)
+        exe, lang, _ = engines(args.lang, "off")
+        names = json.loads(Path(args.names).read_text(encoding="utf-8")) if args.names else {}
+        if not isinstance(names, dict):
+            parser.error("--names must contain a JSON object mapping worker keys to names")
+        return write_review(manifest_of(args), names, manifest_paths, cached_text, exe, lang, out, cache)
     return {"read": read, "score": score, "split": split, "coverage": coverage, "gate": gate}[args.command](args)
 
 
