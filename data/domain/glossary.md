@@ -116,3 +116,13 @@ search or an inquiry email ("TIG welder", "खलासी"); what BlueForce sto
 | aadhaar | India's 12-digit identity number, shown only by its last four digits | Aadhar; Adhar; आधार; UIDAI | shop |
 | passport | the travel document, a letter and digits | पासपोर्ट; PP | shop |
 | experience | the years a worker has worked | अनुभव; yrs of exp; work experience | shop |
+| aadhaarback | address side of an Aadhaar card | Aadhaar back; reverse of Aadhaar | shop |
+| pancard | income tax identity card | PAN card; permanent account number card | shop |
+| bankpassbook | bank booklet showing an account | passbook; bank pass book | shop |
+| drivinglicence | card authorising a person to drive | driving licence; driving license | shop |
+| voterid | elector identity card | voter ID; electoral photo identity card | shop |
+| esic | employee state insurance identification | ESIC card; e-Pehchan | shop |
+| uanpf | provident fund membership record | universal account number; UAN card; provident fund statement | shop |
+| marksheet | school or institute examination results | mark sheet; statement of marks | shop |
+| idphoto | portrait for identification | passport size photograph; ID photo | shop |
+| blankpage | empty page in a document packet | blank sheet; empty page | shop |

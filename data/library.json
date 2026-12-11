@@ -6459,7 +6459,17 @@
   "masterlist",
   "aadhaar aadhar adhar uidai",
   "passport pp",
-  "experience"
+  "experience",
+  "aadhaarback",
+  "pancard",
+  "bankpassbook passbook",
+  "drivinglicence",
+  "voterid",
+  "esic",
+  "uanpf",
+  "marksheet",
+  "idphoto",
+  "blankpage"
  ],
  "version": 1
 }

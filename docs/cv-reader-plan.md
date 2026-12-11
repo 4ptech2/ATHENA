@@ -228,3 +228,8 @@ source retained. Omit any candidate whose source cannot be established.
 2. Only when a few hundred drafts have been checked by a person: tune with LoRA on them, offline (D25).
 3. Worker ID documents go on that PC only if the company allows it (D91 covers KGC's work data, not this). The reading
    service itself can run on BlueForce's own server PC (D150), where the documents already are.
+## Document splitter page labels (DS-1, D163)
+
+Use `read_file(max_pages=None)` for the splitter. Each page has a `label` with its kind, score, confidence band and reason codes. Aadhaar backs carry `side: back`; certificates carry a subtype. Reasons contain fixed signal names only. Empty OCR results go to review when a page may contain a picture. A photo caption can identify a photo; image recognition is outside this text classifier.
+
+The reader’s default stays at 12 pages and uses its historical kind precedence. Full reads use separate cache files for each OCR engine. Review the scoring bands on representative pages before deciding which labels can be applied automatically.

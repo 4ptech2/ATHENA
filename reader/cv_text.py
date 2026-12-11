@@ -24,6 +24,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.etree import ElementTree
 
+if __package__:
+    from .cv_fields import CERT_KINDS
+else:  # The reader CLI loads its sibling modules directly.
+    from cv_fields import CERT_KINDS
+
 IMAGES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp"}
 SUPPORTED = IMAGES | {".pdf", ".docx", ".txt"}
 DPI = 300
@@ -183,16 +188,97 @@ _KINDS = (
 )
 
 
-def page_kind(text, facts):
+def _reader_kinds(text, facts):
     """What a page is, from its words and its facts. A CV that quotes an Aadhaar number is still a CV."""
     if any(f["kind"] == "passport" for f in facts) and not re.search(_KINDS[0][1], text, re.I):
-        return "passport"
+        yield "passport"
     for kind, words in _KINDS:
         if re.search(words, text, re.I | re.S):
             if kind == "aadhaar" and len(text) > 1500 and not re.search(r"uidai|unique\s+identification", text, re.I):
                 continue    # a long page that only mentions Aadhaar is not the card
-            return kind
-    return "other"
+            yield kind
+
+# Weights rank evidence; they are not estimated probabilities. Only static reason codes leave this function.
+_LABEL_RULES = (
+    ("cv", 1, "cv-word", _KINDS[0][1]),
+    ("cv", 5, "cv-heading", r"(?m)^\s*(?:curriculum\s+vitae|resume|bio[\s-]?data)\s*$"),
+    ("cv", 2, "cv-section", _KINDS[-1][1]),
+    ("aadhaar", 2, "aadhaar-word", _KINDS[2][1]),
+    ("aadhaar", 4, "uidai-contact", r"help\s*@\s*uidai|\buidai\.gov\.in\b"),
+    ("passport", 3, "passport-heading", _KINDS[1][1]),
+    ("pan", 3, "tax-heading", _KINDS[3][1]),
+    ("bank", 1, "bank-word", _KINDS[5][1]),
+    ("bank", 7, "ifsc-code", r"\b[A-Z]{4}0[A-Z0-9]{6}\b"),
+    ("certificate", 1, "certificate-word", _KINDS[4][1]),
+    ("driving_licence", 4, "licence-heading", r"\bdriv(?:ing|er['’]?s?)\s+licen[cs]e\b"),
+    ("voter_id", 4, "elector-heading", r"\belector(?:al)?\s+(?:photo\s+)?identity|\bvoter\s+(?:id|card)\b"),
+    ("esic", 1, "esic-word", r"\besic\b"),
+    ("esic", 4, "esic-heading", r"employees['’]?\s+state\s+insurance|e[\s-]?pehchan"),
+    ("uan_pf", 1, "pf-word", r"\buan\b|\bepfo?\b"),
+    ("uan_pf", 4, "pf-heading", r"provident\s+fund|universal\s+account\s+number"),
+    ("marksheet", 4, "marks-heading", r"\bmark\s*sheet\b|statement\s+of\s+marks"),
+    ("photo", 3, "photo-caption", r"^\s*(?:passport[\s-]+(?:size[d]?[\s-]+)?)?photo(?:graph)?\s*$"),
+)
+
+
+def page_label(text, facts):
+    """Score splitter page kinds. Reasons identify signals and contain no document values."""
+    scores, reasons = {}, {}
+
+    def add(kind, weight, reason):
+        scores[kind] = scores.get(kind, 0) + weight
+        reasons.setdefault(kind, []).append(reason)
+
+    for kind, weight, reason, pattern in _LABEL_RULES:
+        if re.search(pattern, text, re.I | re.S):
+            add(kind, weight, reason)
+
+    if any(f["kind"] == "aadhaar" and f.get("checked") for f in facts):
+        add("aadhaar", 7, "aadhaar-check-digit")
+    if any(f["kind"] == "passport" and f.get("checked") and f.get("dateOfBirth") and f.get("expiryDate") for f in facts):
+        add("passport", 7, "checked-passport-lines")
+    if any(f["kind"] == "pan" for f in facts) and re.search(r"income\s*tax\s*department|आयकर\s*विभाग", text, re.I):
+        add("pan", 7, "pan-with-tax-heading")
+    if re.search(r"\bpassbook\b", text, re.I) and re.search(
+            r"\b(?:state bank of india|bank of (?:india|baroda|maharashtra)|(?:hdfc|icici|canara|axis|union|punjab national|indian) bank)\b", text, re.I):
+        add("bank", 5, "named-bank-passbook")
+    back = re.search(r"\baddress\b|पता", text, re.I) and re.search(r"\b1947\b|help\s*@\s*uidai", text, re.I)
+    if back:
+        add("aadhaar", 6 if "aadhaar" in scores else 2, "aadhaar-back-address")
+    if re.search(r"government\s+of\s+india", text, re.I):
+        for kind in ("aadhaar", "passport", "pan", "driving_licence", "voter_id"):
+            if kind in scores:
+                add(kind, 1, "government-heading")
+
+    subtype = next((name for name, pattern in CERT_KINDS if re.search(pattern, text, re.I)), None)
+    if not subtype and re.search(r"\biti\b|industrial\s+training\s+institute", text, re.I):
+        subtype = "iti"
+    if subtype:
+        add("certificate", 3, "certificate-subtype")
+    if not scores:
+        if not text.strip() and not facts:
+            return {"kind": "blank", "confidence": "low", "score": 0, "reasons": ["no-text"]}
+        return {"kind": "other", "confidence": "low", "score": 0, "reasons": ["no-matching-signal"]}
+
+    preferred = page_kind(text, facts)
+    ranked = sorted(scores, key=lambda kind: (scores[kind], kind == preferred), reverse=True)
+    winner = ranked[0]
+    score = scores[winner]
+    margin = score - scores[ranked[1]] if len(ranked) > 1 else score
+    confidence = "high" if score >= 6 and margin >= 3 else "medium" if score >= 3 and margin >= 1 else "low"
+    result = {"kind": winner, "confidence": confidence, "score": score, "reasons": reasons[winner]}
+    if len(ranked) > 1 and margin < 3:
+        result["reasons"].append("competing-label")
+    if winner == "certificate":
+        result["subtype"] = {"ibrs": "ibr", "wpqs": "wpq", "tradeTests": "trade_test"}.get(subtype, subtype or "other")
+    if winner == "aadhaar" and back:
+        result["side"] = "back"
+    return result
+
+
+def page_kind(text, facts):
+    """The historical CV-reader classification, including its priority for CVs that quote ID numbers."""
+    return next(_reader_kinds(text, facts), "other")
 
 
 # ---- Tesseract -------------------------------------------------------------------------------------------------------
@@ -348,32 +434,52 @@ def _pdf_pages(path, exe, lang, max_pages, work, rapid=None):
         count = len(document)
     except pdfium.PdfiumError as error:
         raise ReadError(f"not a PDF that can be opened ({error})")
-    pages, scans, opened = [], [], []
-
-    def drawer(page, scale):
-        return lambda rotation: page.render(scale=scale, rotation=rotation, grayscale=True)
-
-    for number in range(min(count, max_pages)):
-        page = document[number]
-        opened.append(page)
-        textpage = page.get_textpage()
-        text = textpage.get_text_bounded().replace("\r\n", "\n").replace("\r", "\n")
-        textpage.close()
-        if len(re.findall(r"\w", text)) >= MIN_TEXT:
-            pages.append({"text": text, "source": "text", "confidence": 100})
-        else:
-            width, height = page.get_size()
-            pages.append({"text": "", "source": "ocr", "confidence": 0})
-            scans.append((number, drawer(page, min(DPI / 72, MAX_SIDE / max(width, height, 1)))))
+    pages = []
+    limit = count if max_pages is None else min(count, max_pages)
     try:
-        if scans:
-            if not exe:
-                raise ReadError("a scanned PDF needs Tesseract, which was not found")
-            for (number, _), read in zip(scans, ocr_many([draw for _, draw in scans], exe, lang, work, rapid)):
-                pages[number].update(source="ocr", **read)
+        # Keep at most the reader's usual batch of PDF handles and rendered OCR pictures alive at once.
+        for start in range(0, limit, MAX_PAGES):
+            opened, scans = [], []
+            try:
+                for number in range(start, min(start + MAX_PAGES, limit)):
+                    page = document[number]
+                    opened.append(page)
+                    textpage = page.get_textpage()
+                    try:
+                        text = textpage.get_text_bounded().replace("\r\n", "\n").replace("\r", "\n")
+                    finally:
+                        textpage.close()
+                    if len(re.findall(r"\w", text)) >= MIN_TEXT:
+                        pages.append({"text": text, "source": "text", "confidence": 100})
+                        continue
+                    if max_pages is None and not text.strip():
+                        width, height = page.get_size()
+                        bitmap = page.render(scale=min(1, MAX_SIDE / max(width, height, 1)),
+                                             grayscale=True, draw_annots=True)
+                        try:
+                            pixels = memoryview(bitmap.buffer).cast("B")
+                            blank = all(bytes(pixels[y:y + bitmap.width]).count(255) == bitmap.width
+                                        for y in range(0, bitmap.height * bitmap.stride, bitmap.stride))
+                        finally:
+                            bitmap.close()
+                        if blank:
+                            pages.append({"text": "", "source": "text", "confidence": 100})
+                            continue
+                    width, height = page.get_size()
+                    scale = min(DPI / 72, MAX_SIDE / max(width, height, 1))
+                    pages.append({"text": "", "source": "ocr", "confidence": 0})
+                    scans.append((number, lambda rotation, p=page, s=scale: p.render(
+                        scale=s, rotation=rotation, grayscale=True)))
+                if scans:
+                    if not exe:
+                        raise ReadError("a scanned PDF needs Tesseract, which was not found")
+                    reads = ocr_many([draw for _, draw in scans], exe, lang, work, rapid)
+                    for (number, _), read in zip(scans, reads):
+                        pages[number].update(source="ocr", **read)
+            finally:
+                for page in opened:
+                    page.close()
     finally:
-        for page in opened:
-            page.close()
         document.close()
     return pages, count
 
@@ -462,8 +568,13 @@ def read_file(path, exe=None, lang="eng", max_pages=MAX_PAGES, rapid=None):
             pages, count = [_photo(path, exe, lang, work, rapid)], 1
     for page in pages:
         page["facts"] = facts_of(page["text"])
+        if max_pages is None:
+            label = page_label(page["text"], page["facts"])
+            if label["kind"] == "blank" and page["source"] == "ocr":
+                label = {"kind": "other", "confidence": "low", "score": 0, "reasons": ["no-readable-ocr-text"]}
+            page["label"] = label
         page["text"] = mask(page["text"])
         if page.get("boxes") is not None and len(page["boxes"]) != page["text"].count("\n") + 1:
             page["boxes"] = None   # never a box beside the wrong line
-        page["kind"] = page_kind(page["text"], page["facts"])
+        page["kind"] = page["label"]["kind"] if max_pages is None else page_kind(page["text"], page["facts"])
     return {"pages": pages, "pageCount": count}

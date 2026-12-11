@@ -54,6 +54,8 @@ def outside_repo(path):
 def cached_text(path, cache, exe, lang, max_pages, rapid=False):
     """The file's masked text, read once and kept in `cache`; `rapid`: as RapidOCR reads it, kept apart."""
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if max_pages is None:
+        digest += ".all"
     if rapid:
         kept, settings = cache / f"{digest}.rapid.json", [CACHE_VERSION, "rapid", ocr_rapid.VERSION, max_pages]
     else:
