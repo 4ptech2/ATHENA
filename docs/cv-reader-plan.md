@@ -233,3 +233,8 @@ source retained. Omit any candidate whose source cannot be established.
 Use `read_file(max_pages=None)` for the splitter. Each page has a `label` with its kind, score, confidence band and reason codes. Aadhaar backs carry `side: back`; certificates carry a subtype. Reasons contain fixed signal names only. Empty OCR results go to review when a page may contain a picture. A photo caption can identify a photo; image recognition is outside this text classifier.
 
 The reader’s default stays at 12 pages and uses its historical kind precedence. Full reads use separate cache files for each OCR engine. Review the scoring bands on representative pages before deciding which labels can be applied automatically.
+### Document grouping (DS-2, D164)
+
+Pass the masked all-page read for one file and its source filename to `doc_split.propose(pages, source)`. The result contains `documents` and `dropped` (one-based blank-page numbers). Each document lists its pages in source order, kind, provisional confidence and reasons. The lowest component band determines the document band. Certificates also carry a subtype. No document is written at this stage.
+
+An isolated doubtful page between two matching kinds takes that kind. Unresolved pages use `other` for “Other - check”. A blank interrupts adjacency. Consecutive CV sections stay together, Aadhaar packets hold at most two pages, and certificates need continuation evidence. A filename hint for a standalone picture or Word file does not change the content label. DS-3 can use these proposals for human review.
