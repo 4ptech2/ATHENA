@@ -238,3 +238,12 @@ The reader’s default stays at 12 pages and uses its historical kind precedence
 Pass the masked all-page read for one file and its source filename to `doc_split.propose(pages, source)`. The result contains `documents` and `dropped` (one-based blank-page numbers). Each document lists its pages in source order, kind, provisional confidence and reasons. The lowest component band determines the document band. Certificates also carry a subtype. No document is written at this stage.
 
 An isolated doubtful page between two matching kinds takes that kind. Unresolved pages use `other` for “Other - check”. A blank interrupts adjacency. Consecutive CV sections stay together, Aadhaar packets hold at most two pages, and certificates need continuation evidence. A filename hint for a standalone picture or Word file does not change the content label. DS-3 can use these proposals for human review.
+### Document review sheet (D165)
+
+Run `python reader/cv_read.py docs-plan --manifest cvs.json --out REVIEW_DIR --cache TEXT_DIR`.
+It writes `docs-review-YYYY-MM-DD.xlsx`; use a fresh output folder for another run on the same day.
+Worker keys and source lists follow the read command. Use optional `--names names.json` for a worker-key-to-display-name mapping.
+An absent name stays blank. Repeated paths within a worker count once. Source numbers follow manifest order, including files that fail to read.
+A safe basename follows the number when available. Identifier-like metadata is withheld.
+Documents shows provisional confidence and empty correction columns. Pages includes dropped blanks.
+Summary gives counts, including unreadable sources. An unreadable source gives exit status 1.

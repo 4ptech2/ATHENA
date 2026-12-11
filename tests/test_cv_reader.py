@@ -1332,5 +1332,88 @@ def base64_of(text):
     return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
 
+@unittest.skipUnless(pypdfium2, "needs pypdfium2")
+class DocsPlan(unittest.TestCase):
+    def test_all_pages_missing_source_and_absent_name(self):
+        import openpyxl
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "bundle.pdf"
+            with pypdfium2.PdfDocument.new() as packet, pypdfium2.PdfDocument(text_pdf(CV.splitlines())) as one:
+                for _ in range(13):
+                    packet.import_pages(one)
+                packet.new_page(300, 400).close()
+                packet.save(str(path))
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"BFID-01-99999": [str(path), str(root / "missing.pdf")]}))
+            cache = root / "cache"
+            cache.mkdir()
+            cv_read.cached_text(path, cache, None, "eng", 12)
+            with patch.object(cv_read, "engines", return_value=(None, "eng", False)):
+                rc = cv_read.main(["docs-plan", "--manifest", str(manifest), "--out", str(root), "--cache", str(cache)])
+            self.assertEqual(rc, 1)
+            self.assertEqual(len(list(cache.glob("*.json"))), 2)
+            workbook, = root.glob("*.xlsx")
+            book = openpyxl.load_workbook(workbook)
+            self.addCleanup(book.close)
+            docs, pages, summary = book.worksheets
+            self.assertEqual(docs.max_row, 2)
+            self.assertIsNone(docs["B2"].value)
+            self.assertEqual(docs["D2"].value, ", ".join(str(i) for i in range(1, 14)))
+            self.assertEqual([r[1] for r in list(pages.values)[1:]], list(range(1, 15)))
+            self.assertEqual(pages["C15"].value, "blank")
+            totals = dict(list(summary.values)[1:])
+            self.assertEqual((totals["Sources"], totals["Unreadable sources"], totals["Dropped blank pages"]), (2, 1, 1))
+
+    def test_workbook_from_both_manifest_shapes(self):
+        import openpyxl
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            files = [root / n for n in ("record.pdf", "ABCDE1234F.pdf", "fragment.pdf")]
+            for file, lines in zip(files, (ID_CARD.splitlines(), ["Driving licence", "K1234567"],
+                                           ["Loose fragment 887766554433", "998877665544"])):
+                file.write_bytes(text_pdf([*lines, 'Invented text layer for this page of the fictional test packet only.']))
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"r-1098765": {"cv": [str(files[0])],
+                                                        "other": [str(files[0]), str(files[1])]},
+                                            "998877665544": [str(files[2])]}))
+            names = root / "names.json"
+            names.write_text(json.dumps({"r-1098765": "Invented Worker", "998877665544": "ABCDE1234F"}))
+            cache, out = root / "cache", root / "review"
+            args = ["docs-plan", "--manifest", str(manifest), "--names", str(names), "--cache", str(cache), "--out", str(out)]
+            with patch.object(cv_read, "engines", return_value=(None, "eng", False)):
+                self.assertEqual(cv_read.main(args), 0)
+                with self.assertRaises(SystemExit):
+                    cv_read.main(args)
+            self.assertEqual(len(list(cache.glob("*.all.json"))), 3)
+            workbook, = out.glob("*.xlsx")
+            book = openpyxl.load_workbook(workbook)
+            self.addCleanup(book.close)
+            self.assertEqual(book.sheetnames, ["Documents", "Pages", "Summary"])
+            docs, pages, summary = book.worksheets
+            self.assertEqual(list(next(docs.values)), ["BF ID", "Name", "Source", "Pages", "Kind", "Subtype",
+                             "How sure", "Why", "Your kind", "Your pages", "Skip", "New file name"])
+            self.assertEqual(list(next(pages.values)), ["Source", "Page", "Kind", "How sure", "Reasons"])
+            self.assertEqual([row[6] for row in list(docs.values)[1:]], ["High", "Medium", "Low"])
+            self.assertEqual(list(docs.values)[1][:2], ("r-1098765", "Invented Worker"))
+            self.assertEqual(list(docs.values)[3][:2], (None, None))
+            for number, fill in ((2, None), (3, "solid"), (4, "solid")):
+                self.assertTrue(all(cell.fill.patternType == fill for cell in docs[number]))
+                self.assertTrue(all(cell.value is None for cell in docs[number][8:]))
+            self.assertNotEqual(docs["A3"].fill.fgColor.rgb, docs["A4"].fill.fgColor.rgb)
+            self.assertEqual([row[0] for row in list(pages.values)[1:]],
+                             [row[2] for row in list(docs.values)[1:]])
+            totals = dict(list(summary.values)[1:])
+            self.assertEqual((totals["Documents"], totals["Pages"], totals["Low"]), (3, 3, 1))
+            self.assertTrue(all(type(n) is int for n in totals.values()))
+            cells = str([row for sheet in book for row in sheet.values])
+            for hidden in ("2345 6789 0124", "0124", "ABCDE1234F", "K1234567", "887766554433", "998877665544"):
+                self.assertNotIn(hidden, cells)
+
+
 if __name__ == "__main__":
     unittest.main()
