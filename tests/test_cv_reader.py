@@ -235,6 +235,43 @@ class Fields(unittest.TestCase):
 class Documents(unittest.TestCase):
     """D150: the worker's other documents check the CV; checked numbers and passport lines make a field sure."""
 
+    def test_name_proof_requires_each_component(self):
+        for name, first, last in (("Sample Kumar", True, False), ("Sample Kumar Tester", True, True),
+                                  ("Sample Tester", False, True)):
+            with self.subTest(name=name):
+                card = document(ID_CARD.replace("Sample Kumar Tester", name), from_cv=False)
+                result = cv_fields.extract([document(CV), card])
+                for key, proved in (("personal.firstName", first), ("personal.lastName", last)):
+                    self.assertEqual(result["fields"][key], "high")
+                    self.assertEqual(result["proof"].get(key), cv_fields.AGREE if proved else None)
+
+    def test_pan_proof_requires_distinct_documents(self):
+        cv = CV + "\nPAN: ABCPE1234F"
+        card = "INCOME TAX DEPARTMENT\nPermanent Account Number\nABCPE1234F"
+        for pages_in, proved in (([document(cv + "\nABCPE1234F")], False),
+                                 ([dict(document(cv), document=0), dict(document(card, False), document=0)], False),
+                                 ([dict(document(cv), document=0), dict(document(card, False), document=1)], True)):
+            result = cv_fields.extract(pages_in)
+            self.assertEqual(result["fields"]["ids.PAN.last4"], "high" if proved else "low")
+            self.assertEqual(result["proof"].get("ids.PAN.last4"), cv_fields.AGREE if proved else None)
+
+    def test_conflicting_checked_passports(self):
+        first = document(PASSPORT, from_cv=False)
+        for key, changed, path in (("dateOfBirth", "1988-07-01", "personal.dateOfBirth"),
+                                   ("last4", "9999", "ids.Passport.last4"),
+                                   ("expiryDate", "2032-08-06", "ids.Passport.expiryDate")):
+            other = dict(first, facts=[dict(first["facts"][0], **{key: changed})])
+            for pair in ((first, other), (other, first)):
+                with self.subTest(key=key, first=pair[0]["facts"][0][key]):
+                    cv = document(CV.replace("05/03/1991", "06/03/1991"))
+                    result = cv_fields.extract([cv, *pair])
+                    self.assertEqual(result["fields"][path], "low")
+                    self.assertNotIn(path, result["proof"])
+                    for proved in {"personal.dateOfBirth", "ids.Passport.last4", "ids.Passport.expiryDate"} - {path}:
+                        self.assertEqual(result["proof"][proved], cv_fields.PASSPORT_LINES)
+                    if key == "dateOfBirth":
+                        self.assertEqual(result["bfCv"]["personal"]["dateOfBirth"], "1991-03-06")
+
     def test_checksums(self):
         self.assertTrue(cv_text.verhoeff_ok("234567890124"))
         self.assertFalse(cv_text.verhoeff_ok("234567890123"))

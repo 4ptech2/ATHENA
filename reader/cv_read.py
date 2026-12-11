@@ -85,20 +85,20 @@ def read_one(files, cache, exe, lang, max_pages, rapid=False, first="tesseract")
     else:
         files = [(f, True) for f in files]
     pages, seconds, problems, count = [], [], [], 0
-    for file, from_cv in files:
+    for document, (file, from_cv) in enumerate(files):
         try:
             data = cached_text(Path(file), cache, exe, lang, max_pages)
             second = cached_text(Path(file), cache, exe, lang, max_pages, rapid=True) if rapid else None
         except (cv_text.ReadError, OSError) as error:
             problems.append(f"{Path(file).name}: {error}")
             continue
-        pages += [dict(page, fromCv=from_cv) for page in data["pages"]]
+        pages += [dict(page, fromCv=from_cv, document=document) for page in data["pages"]]
         if second and data["pages"] and len(second["pages"]) == len(data["pages"]):
             _share_facts(pages[-len(data["pages"]):], second["pages"])
-            seconds += [dict(page, fromCv=from_cv) for page in second["pages"]]
+            seconds += [dict(page, fromCv=from_cv, document=document) for page in second["pages"]]
             _share_facts(seconds[-len(data["pages"]):], data["pages"])
         else:
-            seconds += [dict(page, fromCv=from_cv) for page in data["pages"]]
+            seconds += [dict(page, fromCv=from_cv, document=document) for page in data["pages"]]
         count += data["pageCount"]
     files = [f for f, _ in files]
     result = cv_fields.extract(pages) if pages else {"bfCv": None, "mobile": "", "fields": {}, "proof": {},

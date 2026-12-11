@@ -669,9 +669,13 @@ def id_cards(pages):
     return cards
 
 
+def name_words(name):
+    return set(re.sub(r"[^a-z]+", " ", name.lower()).split())
+
+
 def same_person(one, other):
     """Two written names of one person: the same words, or the shorter (two words at least) inside the longer."""
-    a, b = (set(re.sub(r"[^a-z]+", " ", n.lower()).split()) for n in (one, other))
+    a, b = name_words(one), name_words(other)
     small, large = sorted((a, b), key=len)
     return bool(small) and (a == b or (len(small) >= 2 and small <= large))
 
@@ -756,7 +760,7 @@ def cv_certificates(lines, found):
 
 def evidence(pages):
     """What the worker's documents prove: checked numbers, passport lines, ID card details."""
-    facts = [dict(f, page=n) for n, p in enumerate(pages) for f in p.get("facts", [])]
+    facts = [dict(f, page=n, document=p.get("document", n)) for n, p in enumerate(pages) for f in p.get("facts", [])]
     return {"aadhaar": [f for f in facts if f["kind"] == "aadhaar" and f.get("checked")],
             "passport": [f for f in facts if f["kind"] == "passport"],
             "pan": [f for f in facts if f["kind"] == "pan" and f.get("person")],
@@ -772,15 +776,17 @@ def cross_check(cv, draft, found):
     names = [c["name"] for c in cards if c.get("name")] + \
             [f"{f['given']} {f['surname']}" for f in passports if f.get("given")]
     births = [c["dateOfBirth"] for c in cards if c.get("dateOfBirth")]
-    proven_births = [f["dateOfBirth"] for f in passports if f.get("dateOfBirth")]
+    proven_births = {f["dateOfBirth"] for f in passports if f.get("dateOfBirth")}
     genders = [c["gender"] for c in cards if c.get("gender")] + [f["sex"] for f in passports if f.get("sex")]
 
     written = f"{personal.get('firstName', '')} {personal.get('lastName', '')}".strip()
     if written:
-        agreed = any(same_person(written, n) for n in names)
-        draft.note("personal.firstName", HIGH if agreed else LOW, AGREE)
-        if personal.get("lastName"):
-            draft.note("personal.lastName", HIGH if agreed else LOW, AGREE)
+        agreeing = [name_words(n) for n in names if same_person(written, n)]
+        for key in ("firstName", "lastName"):
+            if key == "firstName" or personal.get(key):
+                words = name_words(personal.get(key, ""))
+                proved = words and any(words <= source for source in agreeing)
+                draft.note(f"personal.{key}", HIGH if agreeing else LOW, AGREE if proved else None)
     elif names:
         words = Counter(names).most_common(1)[0][0].split()
         personal["firstName"], personal["lastName"] = " ".join(words[:-1]) or words[0], words[-1] if len(words) > 1 else ""
@@ -788,8 +794,8 @@ def cross_check(cv, draft, found):
         draft.note("personal.lastName", LOW if personal["lastName"] else MISSING)
 
     born = personal.get("dateOfBirth")
-    if proven_births:
-        personal["dateOfBirth"] = proven_births[0]
+    if len(proven_births) == 1:
+        personal["dateOfBirth"] = next(iter(proven_births))
         draft.note("personal.dateOfBirth", HIGH, PASSPORT_LINES)
     elif born:
         draft.note("personal.dateOfBirth", HIGH if born in births else LOW, AGREE)
@@ -817,20 +823,22 @@ def cross_check(cv, draft, found):
     elif "Aadhaar" in ids:
         draft.note("ids.Aadhaar.last4", LOW)
     if passports:
-        p = passports[0]
-        mine = ids.setdefault("Passport", {"type": "Passport", "last4": p["last4"]})
-        mine["last4"] = p["last4"]
-        draft.note("ids.Passport.last4", HIGH, PASSPORT_LINES)
-        if p.get("expiryDate"):
-            mine["expiryDate"] = p["expiryDate"]
-            draft.note("ids.Passport.expiryDate", HIGH, PASSPORT_LINES)
+        mine = ids.setdefault("Passport", {"type": "Passport"})
+        for key in ("last4", "expiryDate"):
+            values = [p[key] for p in passports if p.get(key)]
+            if values:
+                agreed = len(set(values)) == 1
+                if agreed or not mine.get(key):
+                    mine[key] = values[0]
+                draft.note(f"ids.Passport.{key}", HIGH if agreed else LOW, PASSPORT_LINES)
     elif "Passport" in ids:
         draft.note("ids.Passport.last4", LOW)
     pans = Counter(f["last4"] for f in found["pan"])
     if pans and "PAN" not in ids:
         ids["PAN"] = {"type": "PAN", "last4": pans.most_common(1)[0][0]}
     if "PAN" in ids:
-        draft.note("ids.PAN.last4", HIGH if pans.get(ids["PAN"]["last4"], 0) >= 2 else LOW, AGREE)
+        documents = {f["document"] for f in found["pan"] if f["last4"] == ids["PAN"]["last4"]}
+        draft.note("ids.PAN.last4", HIGH if len(documents) >= 2 else LOW, AGREE)
     cv["ids"] = list(ids.values())
 
     for kind, certs in found["certificates"].items():

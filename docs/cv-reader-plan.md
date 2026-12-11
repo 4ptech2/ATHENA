@@ -145,6 +145,14 @@ trade, processes, address, skills) is still "high" but has no proof: the report 
 engine never adds proof (`combine`). It is an extra key beside `fields`; BlueForce's flags read `fields` only and are
 unchanged.
 
+"Two documents agree" is meant strictly (D159, found in a review and reproduced on invented data): a name field has the
+proof only when each of its words is in a document name that agrees with the written name (the match itself is as
+permissive as before, so the "sure" totals did not change); a PAN needs two different documents (every page carries its
+file's `document` number: a number repeated on one page or across the pages of one file counts once); and when the
+worker's checked passports disagree, the passport's proof is dropped for that field: a different birth date means the CV's
+own date is checked against the cards as usual, a different number or expiry date means "look at it". Rebuilt from the
+cached text again, the 40 CVs' totals and sure report are identical to the table below.
+
 `python reader/cv_read.py score <drafts> --key <answers> --split <halves> --half tune|held --sure` prints, counts only,
 for each field the reader can mark sure: how many answers were sure, how many of them right and wrong against the
 known answers, and the same for each kind of proof. Today's drafts rebuilt from the cached text (no OCR run; the totals
