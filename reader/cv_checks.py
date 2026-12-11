@@ -16,6 +16,8 @@ list agreed.
 """
 import re
 
+import cv_fields
+
 BY = "KRONOS"
 MIN_SURE = 3   # strong-proof sure answers a kind needs on each half before it may be checked by itself
 
@@ -37,8 +39,10 @@ def _value_of(cv, kind):
 def _same(kind, master, value):
     """The master list's value and the reader's, as the same value: a date as ISO text, an ID by its last 4 characters."""
     if kind == "dateOfBirth":
-        return master.strip() == value
-    return re.sub(r"[^A-Za-z0-9]", "", master)[-4:].upper() == value.upper()
+        return bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", master)) and master == value
+    compact = master.replace(" ", "").replace("-", "").upper()
+    pattern = r"(?:[X*]{4}|[X*]{8})?[0-9]{4}" if kind == "aadhaarLast4" else r"[X*]*[A-Z0-9]{4}"
+    return bool(re.fullmatch(pattern, compact)) and compact[-4:] == value.upper()
 
 
 def kronos_checks(draft, known=None):
@@ -52,7 +56,8 @@ def kronos_checks(draft, known=None):
     checked = {}
     for kind in AUTO_KINDS:
         path = PATHS[kind]
-        value, proof = _value_of(cv, kind), (extraction.get("proof") or {}).get(path)
+        value = _value_of(cv, kind)
+        proof = cv_fields.valid_proof(path, (extraction.get("proof") or {}).get(path))
         if not value or not proof or (extraction.get("fields") or {}).get(path) != "high":
             continue
         master = str(known.get(kind) or "").strip()

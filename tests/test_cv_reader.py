@@ -852,6 +852,44 @@ class KronosChecks(unittest.TestCase):
         self.assertEqual(cv_checks.kronos_checks({"bfCv": None, "extraction": {}}, {}), {})
         self.assertTrue(set(cv_checks.AUTO_KINDS) <= set(cv_checks.PATHS))
 
+    def test_split_labels_and_unlisted_workers(self):
+        key = {"sample": {"dateOfBirth": "1991-03-05"}}
+        draft = self.draft_of(document(CV), document(ID_CARD, from_cv=False))
+        with tempfile.TemporaryDirectory() as folder:
+            drafts, answers, split = (Path(folder) / name for name in ("drafts", "key", "split"))
+            drafts.write_text(json.dumps({"sample": draft}), encoding="utf-8")
+            answers.write_text(json.dumps(key), encoding="utf-8")
+            flags = [str(drafts), "--key", str(answers), "--split", str(split)]
+            for args in (["gate", *flags], ["score", *flags, "--half", "held", "--sure"]):
+                split.write_text('{"private-id":"typo"}', encoding="utf-8")
+                with self.assertRaises(SystemExit) as error:
+                    cv_read.main(args)
+                self.assertEqual(str(error.exception), "Invalid split labels: 1. Expected tune or held.")
+                split.write_text("{}", encoding="utf-8")
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    cv_read.main(args)
+                self.assertIn("held 1 sure" if args[0] == "gate" else "(held half): 1 CVs", output.getvalue())
+
+    def test_proof_must_match_the_field(self):
+        draft = self.draft_of(document(CV), document(ID_CARD, from_cv=False))
+        path = "personal.dateOfBirth"
+        for label in ("unknown", cv_fields.CHECK_DIGIT):
+            with self.subTest(label=label):
+                draft["extraction"]["proof"][path] = label
+                counts = cv_read.gate_counts({"w": draft}, {"w": {"dateOfBirth": "1991-03-05"}}, {})
+                self.assertEqual(counts["dateOfBirth"]["held"], (0, 0))
+                self.assertNotIn(path, cv_checks.kronos_checks(draft, {}))
+
+    def test_master_id_formats(self):
+        for value in ("0124", "XXXX XXXX 0124", "xxxx-xxxx-0124", "****0124"):
+            self.assertTrue(cv_checks._same("aadhaarLast4", value, "0124"))
+        for value in ("zzz0124", "124", "X0124", "123450124"):
+            self.assertFalse(cv_checks._same("aadhaarLast4", value, "0124"))
+        self.assertTrue(cv_checks._same("passportLast4", "****-a123", "A123"))
+        self.assertFalse(cv_checks._same("passportLast4", "prefix-a123", "A123"))
+        self.assertFalse(cv_checks._same("dateOfBirth", "03/05/1991", "03/05/1991"))
+
     def test_the_gate_names_the_kinds_that_qualify_and_fails_when_one_does_not(self):
         high, key, halves, drafts = cv_fields.HIGH, {}, {}, {}
         for n in range(1, 7):
@@ -1053,6 +1091,21 @@ class Service(unittest.TestCase):
                     {f"k{n}": "" for n in range(11)}):
             self.assertEqual(asked(known=bad)[0], 400, bad)
         self.assertFalse(any("known" in p.read_text(encoding="utf-8") for p in (self.folder / "data").rglob("*.json")))
+
+    def test_checked_schema(self):
+        entry = {"by": "Sample Reviewer", "at": "2026-12-11", "changed": False}
+        validate = self.cv_service._validate_checked
+        validate({"mobile": entry})
+        for invalid in (None, [], dict.fromkeys(range(501), entry), {"x" * 121: entry}, {1: entry},
+                        {"mobile": []}, {"mobile": {"by": "Sample Reviewer"}},
+                        {"mobile": dict(entry, extra=True)}, {"mobile": dict(entry, by=42)},
+                        {"mobile": dict(entry, by="  ")}, {"mobile": dict(entry, by="x" * 81)},
+                        {"mobile": dict(entry, at=None)}, {"mobile": dict(entry, changed=1)}):
+            with self.assertRaises(self.cv_service.Refused):
+                validate(invalid)
+        for reviewer in ("kronos ", "Kronos-AI", "(KRONOS)"):
+            with self.assertRaises(self.cv_service.Refused):
+                validate({"mobile": dict(entry, by=reviewer)})
 
     def test_checked_never_takes_kronos_s_own_checks(self):
         """D158: /checked keeps what a person approved; KRONOS's checks are refused there and, listed apart in

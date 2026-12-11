@@ -272,7 +272,8 @@ def sure_rows(drafts, key):
     rows = []
     for worker, field, _, _, result in score_rows(drafts, key):
         if result in SURE_RESULTS and field in FIELD_PATH:
-            proof = drafts[worker]["extraction"].get("proof", {}).get(FIELD_PATH[field])
+            path = FIELD_PATH[field]
+            proof = cv_fields.valid_proof(path, drafts[worker]["extraction"].get("proof", {}).get(path))
             rows.append((field, proof or LABEL_ONLY, result))
     return rows
 
@@ -295,6 +296,16 @@ def sure_report(drafts, key, half=""):
                              for kind in sorted({r[1] for r in mine}))
         lines.append(f"  {field}: {_tally(mine)}" + (f"; by proof: {by_proof}" if by_proof else ""))
     return lines
+
+
+def read_split(file):
+    halves = json.loads(Path(file).read_text(encoding="utf-8"))
+    if not isinstance(halves, dict):
+        sys.exit("The split file must contain an object.")
+    bad = sum(label not in ("tune", "held") for label in halves.values())
+    if bad:
+        sys.exit(f"Invalid split labels: {bad}. Expected tune or held.")
+    return halves
 
 
 def gate_counts(drafts, key, halves):
@@ -325,7 +336,7 @@ def gate(args):
     cv_checks.AUTO_KINDS names no longer does: run it after any change to the reader's rules."""
     drafts = json.loads(Path(args.drafts).read_text(encoding="utf-8"))
     key = json.loads(Path(args.key).read_text(encoding="utf-8"))
-    halves = json.loads(Path(args.split).read_text(encoding="utf-8"))
+    halves = read_split(args.split)
     counts = gate_counts(drafts, key, halves)
     print(f"A kind may be checked by KRONOS with at least {cv_checks.MIN_SURE} answers sure on strong proof on each "
           f"half, none wrong ({len(drafts)} CVs).")
@@ -531,7 +542,7 @@ def _drafts_of(args):
     if args.half and not args.split:
         sys.exit("--half needs --split.")
     if args.split:
-        halves = json.loads(Path(args.split).read_text(encoding="utf-8"))
+        halves = read_split(args.split)
         drafts = {w: d for w, d in drafts.items() if halves.get(w, "held") == args.half}
     return drafts
 
