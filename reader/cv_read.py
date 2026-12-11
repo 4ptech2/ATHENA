@@ -96,13 +96,15 @@ def read_one(files, cache, exe, lang, max_pages, rapid=False, first="tesseract")
             seconds += [dict(page, fromCv=from_cv) for page in data["pages"]]
         count += data["pageCount"]
     files = [f for f, _ in files]
-    result = cv_fields.extract(pages) if pages else {"bfCv": None, "mobile": "", "fields": {}, "unreadable": True}
+    result = cv_fields.extract(pages) if pages else {"bfCv": None, "mobile": "", "fields": {}, "proof": {},
+                                                     "unreadable": True}
     if rapid and pages:
         other = cv_fields.extract(seconds)
         result = cv_fields.combine(*((result, other) if first == "tesseract" else (other, result)))
     extraction = {"at": dt.datetime.now().isoformat(timespec="seconds"), "engine": ENGINE, "pagesRead": len(pages),
                   "ocr": ["Tesseract", "RapidOCR"] if rapid else ["Tesseract"],
-                  "fields": result["fields"], **({"unreadable": True} if result["unreadable"] else {}),
+                  "fields": result["fields"], "proof": result.get("proof", {}),
+                  **({"unreadable": True} if result["unreadable"] else {}),
                   **({"source": result["source"]} if result.get("source") else {})}
     return {"bfCv": result["bfCv"], "mobile": result["mobile"], "extraction": extraction,
             "files": [Path(f).name for f in files], "pageCount": count, "problems": problems}
@@ -246,6 +248,48 @@ def score_rows(drafts, key):
                 result, got = judge(field, answers[field], draft)
                 rows.append((worker, field, answers[field], got, result))
     return rows
+
+
+# ---- the sure answers (D157) -----------------------------------------------------------------------------------------
+
+# Where each scored field's confidence, and the proof behind it, sit in a draft's extraction (`answer_of` reads the same).
+# experienceYears and ibr are worked out from other fields and are never sure.
+FIELD_PATH = {"name": "personal.firstName", "dateOfBirth": "personal.dateOfBirth", "mobile": "mobile", "trade": "trade",
+              "processes": "skills.processes", "aadhaarLast4": "ids.Aadhaar.last4",
+              "passportLast4": "ids.Passport.last4"}
+SURE_RESULTS = ("right", "WRONG, marked sure")
+LABEL_ONLY = "label only"   # sure because one document labels it and the text was read well: no strong proof
+
+
+def sure_rows(drafts, key):
+    """[(field, the proof behind it, result)] for every known answer the reader marked sure. The proof is one of
+    cv_fields.AGREE, CHECK_DIGIT, PASSPORT_LINES, or LABEL_ONLY. A draft read before D157 records none: all label only."""
+    rows = []
+    for worker, field, _, _, result in score_rows(drafts, key):
+        if result in SURE_RESULTS and field in FIELD_PATH:
+            proof = drafts[worker]["extraction"].get("proof", {}).get(FIELD_PATH[field])
+            rows.append((field, proof or LABEL_ONLY, result))
+    return rows
+
+
+def _tally(rows):
+    right = sum(1 for r in rows if r[2] == "right")
+    return f"{len(rows)} sure: {right} right, {len(rows) - right} WRONG"
+
+
+def sure_report(drafts, key, half=""):
+    """Counts only: for each field the reader can mark sure, how many answers it marked sure and how many of them were
+    right and wrong against the known answers, and the same for each kind of proof behind them."""
+    rows = sure_rows(drafts, key)
+    scored = [w for w in key if w in drafts]
+    recorded = sum(1 for w in scored if "proof" in drafts[w].get("extraction", {}))
+    lines = [f"Sure answers{half}: {len(scored)} CVs, proof recorded in {recorded} of them"]
+    for field in [*FIELD_PATH, "All"]:
+        mine = [r for r in rows if field == "All" or r[0] == field]
+        by_proof = ", ".join(f"{kind} {_tally([r for r in mine if r[1] == kind])}"
+                             for kind in sorted({r[1] for r in mine}))
+        lines.append(f"  {field}: {_tally(mine)}" + (f"; by proof: {by_proof}" if by_proof else ""))
+    return lines
 
 
 # ---- checked answers (D150) ------------------------------------------------------------------------------------------
@@ -439,8 +483,10 @@ def score(args):
     import openpyxl   # in requirements.txt
     if not args.key and not args.checked:
         sys.exit("Give --key, --checked or both.")
-    if not args.xlsx and not args.totals:
-        sys.exit("Give --xlsx, --totals or both.")
+    if not args.xlsx and not args.totals and not args.sure:
+        sys.exit("Give --xlsx, --totals, --sure or any of them.")
+    if args.sure and not args.key:
+        sys.exit("--sure needs --key.")
     xlsx = outside_repo(args.xlsx) if args.xlsx else None
     drafts = _drafts_of(args)
     by_field = []
@@ -461,6 +507,7 @@ def score(args):
         for w, f, e, g, r in rows:
             details.append(["known", w, f, _shown(e), _shown(g), r])
         printed.append(("known answers", totals, sum(1 for w in key if w in drafts)))
+        sure_lines = sure_report(drafts, key, f" ({args.half} half)" if args.half else "") if args.sure else []
     if args.checked:
         checked = {}
         for file in sorted(Path(args.checked).glob("*.json")):
@@ -493,6 +540,8 @@ def score(args):
         for name, counts in by_field:
             if counts:
                 print(f"  {name}: {sum(counts.values())} answers: " + ", ".join(f"{counts[r]} {r}" for r in RESULTS))
+    if args.sure:
+        print("\n".join(sure_lines))
     if xlsx:
         print(f"Report in {xlsx}")
     return 0
@@ -520,6 +569,8 @@ def main(argv=None):
     s.add_argument("--half", choices=("tune", "held"))
     s.add_argument("--xlsx")
     s.add_argument("--totals", action="store_true", help="print the counts for each field")
+    s.add_argument("--sure", action="store_true",
+                   help="print, with --key, how many answers the reader marked sure, right and wrong, and on what proof")
     c = sub.add_parser("coverage")
     c.add_argument("drafts")
     c.add_argument("--split")

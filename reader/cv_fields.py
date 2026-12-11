@@ -12,6 +12,10 @@ from collections import Counter
 
 HIGH, LOW, MISSING = "high", "low", "missing"
 SURE_ENOUGH = 75   # the OCR confidence a labelled value needs to be "high"
+# What a "high" field rests on when it is strong proof and not just a well-read label (D157): two of the worker's
+# documents agree, a check digit passes (an Aadhaar number's Verhoeff digit), or the passport's machine-readable lines
+# pass their own check digits. Only `cross_check` finds any of them; a value one document merely labels has none.
+AGREE, CHECK_DIGIT, PASSPORT_LINES = "documents-agree", "check-digit", "passport-lines"
 
 MONTHS = {m: i + 1 for i, m in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))}
@@ -55,9 +59,14 @@ NOT_A_NAME = re.compile(r"\b(curriculum|vitae|resume|bio|data|objective|profile|
 class Draft:
     def __init__(self):
         self.fields = {}
+        self.proof = {}   # path -> AGREE, CHECK_DIGIT or PASSPORT_LINES, only for a field that is "high" on that proof
 
-    def note(self, path, confidence):
+    def note(self, path, confidence, proof=None):
         self.fields[path] = confidence
+        if proof and confidence == HIGH:
+            self.proof[path] = proof
+        else:
+            self.proof.pop(path, None)
 
 
 def sure(page, labelled=True):
@@ -769,9 +778,9 @@ def cross_check(cv, draft, found):
     written = f"{personal.get('firstName', '')} {personal.get('lastName', '')}".strip()
     if written:
         agreed = any(same_person(written, n) for n in names)
-        draft.note("personal.firstName", HIGH if agreed else LOW)
+        draft.note("personal.firstName", HIGH if agreed else LOW, AGREE)
         if personal.get("lastName"):
-            draft.note("personal.lastName", HIGH if agreed else LOW)
+            draft.note("personal.lastName", HIGH if agreed else LOW, AGREE)
     elif names:
         words = Counter(names).most_common(1)[0][0].split()
         personal["firstName"], personal["lastName"] = " ".join(words[:-1]) or words[0], words[-1] if len(words) > 1 else ""
@@ -781,18 +790,18 @@ def cross_check(cv, draft, found):
     born = personal.get("dateOfBirth")
     if proven_births:
         personal["dateOfBirth"] = proven_births[0]
-        draft.note("personal.dateOfBirth", HIGH)
+        draft.note("personal.dateOfBirth", HIGH, PASSPORT_LINES)
     elif born:
-        draft.note("personal.dateOfBirth", HIGH if born in births else LOW)
+        draft.note("personal.dateOfBirth", HIGH if born in births else LOW, AGREE)
     elif births:
         personal["dateOfBirth"] = Counter(births).most_common(1)[0][0]
         draft.note("personal.dateOfBirth", LOW)
 
     if personal.get("gender"):
-        draft.note("personal.gender", HIGH if personal["gender"] in genders else LOW)
+        draft.note("personal.gender", HIGH if personal["gender"] in genders else LOW, AGREE)
     elif genders:
         personal["gender"] = Counter(genders).most_common(1)[0][0]
-        draft.note("personal.gender", HIGH if len(set(genders)) == 1 and len(genders) >= 2 else LOW)
+        draft.note("personal.gender", HIGH if len(set(genders)) == 1 and len(genders) >= 2 else LOW, AGREE)
 
     ids = {i["type"]: i for i in cv["ids"]}
     proven = Counter(f["last4"] for f in found["aadhaar"])
@@ -804,24 +813,24 @@ def cross_check(cv, draft, found):
             ids["Aadhaar"] = {"type": "Aadhaar", "last4": last4}
         elif mine["last4"] not in proven:
             mine["last4"] = last4
-        draft.note("ids.Aadhaar.last4", HIGH if len(proven) == 1 else LOW)
+        draft.note("ids.Aadhaar.last4", HIGH if len(proven) == 1 else LOW, CHECK_DIGIT)
     elif "Aadhaar" in ids:
         draft.note("ids.Aadhaar.last4", LOW)
     if passports:
         p = passports[0]
         mine = ids.setdefault("Passport", {"type": "Passport", "last4": p["last4"]})
         mine["last4"] = p["last4"]
-        draft.note("ids.Passport.last4", HIGH)
+        draft.note("ids.Passport.last4", HIGH, PASSPORT_LINES)
         if p.get("expiryDate"):
             mine["expiryDate"] = p["expiryDate"]
-            draft.note("ids.Passport.expiryDate", HIGH)
+            draft.note("ids.Passport.expiryDate", HIGH, PASSPORT_LINES)
     elif "Passport" in ids:
         draft.note("ids.Passport.last4", LOW)
     pans = Counter(f["last4"] for f in found["pan"])
     if pans and "PAN" not in ids:
         ids["PAN"] = {"type": "PAN", "last4": pans.most_common(1)[0][0]}
     if "PAN" in ids:
-        draft.note("ids.PAN.last4", HIGH if pans.get(ids["PAN"]["last4"], 0) >= 2 else LOW)
+        draft.note("ids.PAN.last4", HIGH if pans.get(ids["PAN"]["last4"], 0) >= 2 else LOW, AGREE)
     cv["ids"] = list(ids.values())
 
     for kind, certs in found["certificates"].items():
@@ -848,7 +857,8 @@ def documents_only(pages):
     unreadable = not any(len(re.findall(r"\w", p["text"])) >= 20 for p in pages)
     if not unreadable:
         cross_check(cv, draft, evidence(pages))
-    return {"bfCv": cv, "mobile": "", "fields": draft.fields, "unreadable": unreadable, "source": "documents"}
+    return {"bfCv": cv, "mobile": "", "fields": draft.fields, "proof": draft.proof, "unreadable": unreadable,
+            "source": "documents"}
 
 
 def extract(pages):
@@ -865,7 +875,7 @@ def extract(pages):
     draft = Draft()
     cv = _empty_cv()
     if unreadable:
-        return {"bfCv": cv, "mobile": "", "fields": {}, "unreadable": True}
+        return {"bfCv": cv, "mobile": "", "fields": {}, "proof": {}, "unreadable": True}
     lines, boxes = lines_of(pages), boxes_of(pages)
     sections = sections_of(lines, pages)
     personal = cv["personal"]
@@ -900,7 +910,7 @@ def extract(pages):
     cv["education"] = find_education(lines, sections, draft)
     cv_certificates(lines, found["certificates"])
     cross_check(cv, draft, found)
-    return {"bfCv": cv, "mobile": mobile or "", "fields": draft.fields, "unreadable": False}
+    return {"bfCv": cv, "mobile": mobile or "", "fields": draft.fields, "proof": draft.proof, "unreadable": False}
 
 
 def combine(first, second):
@@ -909,7 +919,7 @@ def combine(first, second):
     if not second or second.get("unreadable"):
         return first
     if first.get("unreadable"):
-        return dict(second, fields={p: LOW if c == HIGH else c for p, c in second["fields"].items()})
+        return dict(second, fields={p: LOW if c == HIGH else c for p, c in second["fields"].items()}, proof={})
     cv, fields, mobile = copy.deepcopy(first["bfCv"]), dict(first["fields"]), first["mobile"]
     other, theirs = second["bfCv"], second["fields"]
 
@@ -950,4 +960,5 @@ def combine(first, second):
         if not cv.get(kind) and other.get(kind):
             cv[kind] = copy.deepcopy(other[kind])
             take(kind)
-    return {**first, "bfCv": cv, "mobile": mobile, "fields": fields}
+    proof = {p: kind for p, kind in first.get("proof", {}).items() if fields.get(p) == HIGH}
+    return {**first, "bfCv": cv, "mobile": mobile, "fields": fields, "proof": proof}

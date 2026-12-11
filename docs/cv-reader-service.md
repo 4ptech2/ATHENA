@@ -14,6 +14,10 @@ replace this later; the shape stays", and the service returns that shape:
 - `extraction`: an `AiExtraction` (`domain/aiExtraction.ts`): `at`, `engine` ("KRONOS CV reader"), `pagesRead`,
   `fields` (a field path from `fieldPaths` mapped to `"high"`, `"low"` or `"missing"`), and `unreadable: true` when
   nothing could be read (then the candidate needs typing, as decision 403 says). It also has `ocr`, the engines used.
+  It has `proof` too (11 Dec 2026): for a field marked `"high"` because two of the worker's documents agree
+  (`"documents-agree"`), a check digit passes (`"check-digit"`) or the passport's machine-readable lines pass
+  (`"passport-lines"`), that kind, by field path. A `"high"` field with no entry rests on one document's label alone.
+  `AiExtraction` does not know the key and the flags ignore it.
 - `mobile`: the mobile number, 10 digits, apart from the BF CV (as `Candidate.mobile`). `fields.mobile` is its
   confidence; `openFlag` doesn't know that path, so flag it yourself as Server Test does (amber when `"low"` and not
   yet looked at, red when `"missing"` and the box is still empty).

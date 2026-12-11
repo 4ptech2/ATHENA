@@ -276,6 +276,38 @@ class Documents(unittest.TestCase):
         self.assertEqual(result["fields"]["personal.dateOfBirth"], "high")
         self.assertEqual(result["fields"]["ids.Passport.last4"], "high")
 
+    def test_what_makes_a_field_strong_proof_is_recorded(self):
+        """D157: a sure field says what it rests on (two documents agree, a check digit, the passport's lines); a value
+        only the CV labels is sure but has no proof."""
+        alone = cv_fields.extract([document(CV)])
+        self.assertEqual(alone["fields"]["mobile"], "high")
+        self.assertEqual(alone["proof"], {})
+        card = cv_fields.extract([document(CV), document(ID_CARD, from_cv=False)])
+        self.assertEqual(card["proof"], {"personal.firstName": cv_fields.AGREE, "personal.lastName": cv_fields.AGREE,
+                                         "personal.dateOfBirth": cv_fields.AGREE, "personal.gender": cv_fields.AGREE,
+                                         "ids.Aadhaar.last4": cv_fields.CHECK_DIGIT})
+        self.assertEqual(card["fields"]["mobile"], "high")   # still sure, still without proof
+        self.assertNotIn("mobile", card["proof"])
+        passport = cv_fields.extract([document(CV), document(PASSPORT, from_cv=False)])
+        self.assertEqual({p: k for p, k in passport["proof"].items() if p.startswith(("personal.dateOfBirth", "ids."))},
+                         {"personal.dateOfBirth": cv_fields.PASSPORT_LINES, "ids.Passport.last4": cv_fields.PASSPORT_LINES,
+                          "ids.Passport.expiryDate": cv_fields.PASSPORT_LINES})
+
+    def test_proof_goes_with_the_sureness_it_explains(self):
+        """Every field with a proof is "high", and a field made unsure loses its proof, in every combination."""
+        for found in ([document(CV)], [document(CV), document(ID_CARD, from_cv=False)],
+                      [document(CV), document(PASSPORT, from_cv=False)],
+                      [document(CV), document(ID_CARD, from_cv=False), document(PASSPORT, from_cv=False)],
+                      [document(ID_CARD, from_cv=False), document(PASSPORT, from_cv=False)]):
+            result = cv_fields.extract(found)
+            for path in result["proof"]:
+                self.assertEqual(result["fields"][path], "high", path)
+        draft = cv_fields.Draft()
+        draft.note("trade", cv_fields.HIGH, cv_fields.AGREE)
+        draft.note("trade", cv_fields.LOW)
+        draft.note("mobile", cv_fields.LOW, cv_fields.AGREE)
+        self.assertEqual(draft.proof, {})
+
     def test_other_documents_never_give_the_cv_fields(self):
         other = document("Name: Invented Examiner\nMobile: 9111111111\nPost applied for: Fitter\n" + "Filler. " * 30,
                          from_cv=False)
@@ -374,6 +406,17 @@ class SecondEngine(unittest.TestCase):
         self.assertEqual(merged["bfCv"]["trade"], read["bfCv"]["trade"])
         self.assertEqual(merged["fields"]["trade"], read["fields"]["trade"])
         self.assertEqual(first["mobile"], "")   # the first reading itself is unchanged
+
+    def test_a_second_reading_never_adds_proof(self):
+        """D157: two engines reading the same page are not two documents agreeing, so proof comes from the first
+        reading only, and goes when an unreadable first reading gives way to the second, which is never sure."""
+        proved = cv_fields.extract([document(CV), document(ID_CARD, from_cv=False)])
+        merged = cv_fields.combine(proved, cv_fields.extract(pages(CV)))
+        self.assertEqual(merged["proof"], proved["proof"])
+        unreadable = {"bfCv": None, "mobile": "", "fields": {}, "unreadable": True}
+        merged = cv_fields.combine(unreadable, proved)
+        self.assertEqual(merged["proof"], {})
+        self.assertNotIn(cv_fields.HIGH, merged["fields"].values())
 
     def test_an_unreadable_first_reading_gives_way_unsure(self):
         unreadable = {"bfCv": None, "mobile": "", "fields": {}, "unreadable": True}
@@ -640,6 +683,83 @@ class Measuring(unittest.TestCase):
             self.assertIn("experience: 1\nexperience rows: 2\n", shown)
             for value in ("9000012345", "Sample", "Invented"):
                 self.assertNotIn(value, shown)
+
+    @staticmethod
+    def invented_draft(name, trade, mobile, fields, proof=None, aadhaar="0124"):
+        first, last = name.split()
+        cv = {"personal": {"firstName": first, "lastName": last, "dateOfBirth": "1991-03-05"},
+              "ids": [{"type": "Aadhaar", "last4": aadhaar}], "trade": trade, "skills": {"processes": {"picked": []}},
+              "experience": {"jobs": []}, "ibrs": []}
+        return {"bfCv": cv, "mobile": mobile,
+                "extraction": {"fields": fields, **({"proof": proof} if proof is not None else {})}}
+
+    def test_the_sure_report_counts_by_proof_and_prints_no_value(self):
+        """D157: how many answers the reader marked sure, right and wrong, and on what proof behind them."""
+        high, low = cv_fields.HIGH, cv_fields.LOW
+        drafts = {
+            "w1": self.invented_draft(
+                "Sample Tester", "Welder", "9000012345",
+                {"personal.firstName": high, "personal.dateOfBirth": high, "mobile": high, "trade": low,
+                 "ids.Aadhaar.last4": high},
+                {"personal.firstName": cv_fields.AGREE, "personal.dateOfBirth": cv_fields.PASSPORT_LINES,
+                 "ids.Aadhaar.last4": cv_fields.CHECK_DIGIT}),
+            "w2": self.invented_draft(
+                "Wrong Person", "Welder", "9111111111",
+                {"personal.firstName": high, "trade": high, "mobile": low},
+                {"personal.firstName": cv_fields.AGREE})}
+        key = {"w1": {"name": "Tester Sample", "dateOfBirth": "1991-03-05", "mobile": "9000012345", "trade": "Welder",
+                      "aadhaarLast4": "0124"},
+               "w2": {"name": "Other Person", "trade": "Fitter", "mobile": "9111111111"}}
+        report = cv_read.sure_report(drafts, key)
+        self.assertEqual(report, [
+            "Sure answers: 2 CVs, proof recorded in 2 of them",
+            "  name: 2 sure: 1 right, 1 WRONG; by proof: documents-agree 2 sure: 1 right, 1 WRONG",
+            "  dateOfBirth: 1 sure: 1 right, 0 WRONG; by proof: passport-lines 1 sure: 1 right, 0 WRONG",
+            "  mobile: 1 sure: 1 right, 0 WRONG; by proof: label only 1 sure: 1 right, 0 WRONG",
+            "  trade: 1 sure: 0 right, 1 WRONG; by proof: label only 1 sure: 0 right, 1 WRONG",
+            "  processes: 0 sure: 0 right, 0 WRONG",
+            "  aadhaarLast4: 1 sure: 1 right, 0 WRONG; by proof: check-digit 1 sure: 1 right, 0 WRONG",
+            "  passportLast4: 0 sure: 0 right, 0 WRONG",
+            "  All: 6 sure: 4 right, 2 WRONG; by proof: check-digit 1 sure: 1 right, 0 WRONG, "
+            "documents-agree 2 sure: 1 right, 1 WRONG, label only 2 sure: 1 right, 1 WRONG, "
+            "passport-lines 1 sure: 1 right, 0 WRONG"])
+        # a draft read before the proof was recorded has none: everything sure in it is "label only"
+        old = cv_read.sure_report({"w1": {**drafts["w1"], "extraction": {"fields": drafts["w1"]["extraction"]["fields"]}}},
+                                  {"w1": key["w1"]}, " (held half)")
+        self.assertEqual(old[0], "Sure answers (held half): 1 CVs, proof recorded in 0 of them")
+        self.assertIn("by proof: label only 4 sure: 4 right, 0 WRONG", old[-1])
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "drafts.json").write_text(json.dumps(drafts), encoding="utf-8")
+            (folder / "key.json").write_text(json.dumps(key), encoding="utf-8")
+            (folder / "split.json").write_text(json.dumps({"w1": "tune", "w2": "held"}), encoding="utf-8")
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                cv_read.main(["score", str(folder / "drafts.json"), "--key", str(folder / "key.json"),
+                              "--split", str(folder / "split.json"), "--half", "tune", "--sure"])
+            shown = printed.getvalue()
+            self.assertIn("Sure answers (tune half): 1 CVs, proof recorded in 1 of them", shown)
+            self.assertIn("  All: 4 sure: 4 right, 0 WRONG", shown)
+            for value in ("Sample", "Tester", "9000012345", "0124"):
+                self.assertNotIn(value, shown)
+            with self.assertRaises(SystemExit):   # --sure needs the known answers
+                cv_read.main(["score", str(folder / "drafts.json"), "--sure"])
+
+    def test_a_read_draft_carries_its_proof(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "cv.txt").write_text(CV, encoding="utf-8")
+            (folder / "card.txt").write_text(ID_CARD, encoding="utf-8")
+            (folder / "cvs.json").write_text(json.dumps({"w1": {"cv": [str(folder / "cv.txt")],
+                                                                 "other": [str(folder / "card.txt")]}}),
+                                             encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                cv_read.main(["read", "--manifest", str(folder / "cvs.json"), "--out", str(folder / "out")])
+            drafts = json.loads((folder / "out" / "drafts.json").read_text(encoding="utf-8"))
+            extraction = drafts["w1"]["extraction"]
+            self.assertEqual(extraction["proof"]["ids.Aadhaar.last4"], cv_fields.CHECK_DIGIT)
+            self.assertEqual(extraction["proof"]["personal.firstName"], cv_fields.AGREE)
+            self.assertTrue(all(extraction["fields"][path] == "high" for path in extraction["proof"]))
 
 
 class Service(unittest.TestCase):
