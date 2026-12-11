@@ -7,6 +7,10 @@
     python reader/cv_read.py split DIR/drafts.json --out split.json
     python reader/cv_read.py score DIR/drafts.json --key answers.json --totals      the counts only, no report
     python reader/cv_read.py coverage DIR/drafts.json                              how many drafts hold each list
+    python reader/cv_read.py score DIR/drafts.json --key answers.json --split split.json --half tune --sure
+                                                                                   the answers marked sure, by proof (D157)
+    python reader/cv_read.py gate DIR/drafts.json --key answers.json --split split.json
+                                                       which field kinds KRONOS may check by itself (D158); exit 1 if one no longer qualifies
 
 `--key` holds what is known about each worker (a master list); `--checked` holds BF CVs a person checked, one
 <worker>.json each ({"saved": <BF CV>, "mobile": "..."}): every field of them is scored (D150). `split` gives each
@@ -30,6 +34,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import cv_checks  # noqa: E402
 import cv_fields  # noqa: E402
 import cv_text  # noqa: E402
 import ocr_rapid  # noqa: E402
@@ -292,6 +297,56 @@ def sure_report(drafts, key, half=""):
     return lines
 
 
+def gate_counts(drafts, key, halves):
+    """{kind: {half: (answers marked sure on strong proof, how many of them wrong)}} for every kind the reader can mark
+    sure, the two halves kept apart. A sure answer on a label alone is not strong proof and is not counted."""
+    counts = {kind: {} for kind in FIELD_PATH}
+    for half in ("tune", "held"):
+        mine = {w: d for w, d in drafts.items() if halves.get(w, "held") == half}
+        strong = [r for r in sure_rows(mine, key) if r[1] != LABEL_ONLY]
+        for kind in FIELD_PATH:
+            rows = [r for r in strong if r[0] == kind]
+            counts[kind][half] = (len(rows), sum(1 for r in rows if r[2] != "right"))
+    return counts
+
+
+def gate_verdict(kind, by_half):
+    """"" when a kind may be checked by KRONOS: at least cv_checks.MIN_SURE answers sure on strong proof on each half and
+    none wrong. Otherwise why not, in plain words."""
+    if any(wrong for _, wrong in by_half.values()):
+        return "wrong answers"
+    if any(sure < cv_checks.MIN_SURE for sure, _ in by_half.values()):
+        return f"too few (needs {cv_checks.MIN_SURE} on each half)"
+    return "" if kind in cv_checks.PATHS else "no rule for it"
+
+
+def gate(args):
+    """Prints, counts only, which field kinds qualify to be checked by KRONOS, and exits 1 when one that
+    cv_checks.AUTO_KINDS names no longer does: run it after any change to the reader's rules."""
+    drafts = json.loads(Path(args.drafts).read_text(encoding="utf-8"))
+    key = json.loads(Path(args.key).read_text(encoding="utf-8"))
+    halves = json.loads(Path(args.split).read_text(encoding="utf-8"))
+    counts = gate_counts(drafts, key, halves)
+    print(f"A kind may be checked by KRONOS with at least {cv_checks.MIN_SURE} answers sure on strong proof on each "
+          f"half, none wrong ({len(drafts)} CVs).")
+    allowed, lost = [], []
+    for kind, by_half in counts.items():
+        why = gate_verdict(kind, by_half)
+        shown = "; ".join(f"{half} {sure} sure, {wrong} wrong" for half, (sure, wrong) in by_half.items())
+        print(f"  {kind}: {shown}: " + ("QUALIFIES" if not why else f"no, {why}")
+              + (" (checked by KRONOS today)" if kind in cv_checks.AUTO_KINDS else ""))
+        if not why:
+            allowed.append(kind)
+        if kind in cv_checks.AUTO_KINDS and why:
+            lost.append(kind)
+    print("Checked by KRONOS today: " + (", ".join(cv_checks.AUTO_KINDS) or "nothing")
+          + (f". NO LONGER QUALIFY: {', '.join(lost)}" if lost else ". All of them still qualify."))
+    could = [k for k in allowed if k not in cv_checks.AUTO_KINDS]
+    if could:
+        print(f"Qualify but not yet checked by KRONOS (a code change): {', '.join(could)}")
+    return 1 if lost else 0
+
+
 # ---- checked answers (D150) ------------------------------------------------------------------------------------------
 
 NOT_SCORED = {"personal.nationality"}   # the form starts with "Indian": a match says nothing about the reader
@@ -367,7 +422,8 @@ def _norm(path, value):
 
 
 def checked_rows(drafts, checked):
-    """[(worker, path, expected, got, result)] for every filled field of every checked BF CV the reader drafted."""
+    """[(worker, path, expected, got, result)] for every filled field of every checked BF CV the reader drafted, but
+    not a field KRONOS checked itself (`kronosChecked`, D158): no person looked at it, so it is no known answer."""
     rows = []
     for worker, record in checked.items():
         draft = drafts.get(worker)
@@ -375,7 +431,8 @@ def checked_rows(drafts, checked):
         if not draft or not saved:
             continue
         cv, fields = draft.get("bfCv") or {}, draft["extraction"]["fields"]
-        wanted = {p: value_at(saved, p) for p in field_paths(saved) if p not in NOT_SCORED}
+        by_kronos = set(record.get("kronosChecked") or [])
+        wanted = {p: value_at(saved, p) for p in field_paths(saved) if p not in NOT_SCORED and p not in by_kronos}
         if saved.get("trade"):
             wanted["trade"] = saved["trade"]
         if record.get("mobile"):
@@ -578,8 +635,12 @@ def main(argv=None):
     h = sub.add_parser("split")
     h.add_argument("drafts")
     h.add_argument("--out", required=True)
+    g = sub.add_parser("gate", help="which field kinds KRONOS may check by itself (D158), counts only")
+    g.add_argument("drafts")
+    g.add_argument("--key", required=True)
+    g.add_argument("--split", required=True)
     args = parser.parse_args(argv)
-    return {"read": read, "score": score, "split": split, "coverage": coverage}[args.command](args)
+    return {"read": read, "score": score, "split": split, "coverage": coverage, "gate": gate}[args.command](args)
 
 
 if __name__ == "__main__":

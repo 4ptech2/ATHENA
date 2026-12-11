@@ -3,20 +3,24 @@
     python reader/cv_service.py --data DIR [--root FOLDER ...] [--port 5185] [--allow-origin URL ...]
                                 [--token-file FILE] [--lang eng+hin] [--second auto|on|off]
 
-    GET  /health   {"ok": true, "api": 1, "engine": "KRONOS CV reader", "ocr": [...], "busy": false}
+    GET  /health   {"ok": true, "api": 3, "engine": "KRONOS CV reader", "ocr": [...], "busy": false}
     POST /read     {"worker": "<id>", "files": [{"path": "<a file under a --root>", "kind": "cv" | "other"},
-                                                {"name": "cv.pdf", "data": "<base64>", "kind": "cv"}]}
+                                                {"name": "cv.pdf", "data": "<base64>", "kind": "cv"}],
+                    "known": {"dateOfBirth": "1991-03-05", "aadhaarLast4": "0124"}}     ("known": optional, API 3)
                    -> {"worker", "bfCv", "mobile", "extraction", "files", "pageCount", "problems"}
-    POST /checked  {"worker": "<id>", "saved": <BF CV>, "mobile": "...", "checked": <CheckedFields>, ...}
-                   -> {"kept": "<id>.json"}, in DIR/checked (or --checked), which `cv_read.py score --checked` reads
+    POST /checked  {"worker": "<id>", "saved": <BF CV>, "mobile": "...", "checked": <CheckedFields>,
+                    "kronosChecked": ["<path>", ...], ...}
+                   -> {"kept": "<id>.json"}, in DIR/checked (or --checked), which `cv_read.py score --checked` reads;
+                   refused (400) when `checked` holds an entry by KRONOS: only what a person approved is kept here
     POST /fill/xlsx  {"sheets": [{"name", "columns", "rows"}]} -> {"data": "<base64 .xlsx>"}
     POST /fill/docx  {"template": "bf-cv", "fields", "tables", "keeps"} -> {"data": "<base64 .docx>"}
                    (compiler/kronos_fill.py, D156: made in memory; nothing of the request is read from disk or kept)
 
 `extraction` is BlueForce's AiExtraction (apps/web/src/domain/aiExtraction.ts): at, engine, pagesRead, fields (a field
 path to "high", "low" or "missing"), proof (a "high" field's strong proof: documents-agree, check-digit or
-passport-lines; a "high" field with none rests on one label) and unreadable. `bfCv` is null when no file could be
-read at all.
+passport-lines; a "high" field with none rests on one label), checkedBy (D158: the fields KRONOS checked by itself, by
+path, each {"by": "KRONOS", "proof", "master": "agrees" | "silent"}; {} unless the request said what the master
+list holds, in "known") and unreadable. `bfCv` is null when no file could be read at all.
 
 It listens on 127.0.0.1 only: nothing on the network can reach it. A request must name this PC (Host), a browser page
 must come from an --allow-origin, and with --token-file every request carries the token as X-Reader-Token. Files are
@@ -40,6 +44,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.append(str(HERE.parent / "compiler"))
+import cv_checks  # noqa: E402
 import cv_read  # noqa: E402
 import cv_text  # noqa: E402
 
@@ -49,13 +54,28 @@ try:   # the Excel and Word copies need compiler/ and openpyxl beside the reader
 except ImportError:
     kronos_fill = None
 
-API = 2
+API = 3   # 2: /fill/xlsx and /fill/docx; 3 (D158): "known" in /read, checkedBy in its answer, "kronosChecked" in /checked
 PORT = 5185
 MAX_BODY = 64 * 1024 * 1024     # bytes: a worker's files, sent as base64
 MAX_FILES = 40
 WORKER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 KINDS = ("cv", "other")
-KEPT_FROM_CHECK = ("saved", "mobile", "checked", "start", "startMobile", "fields")
+KEPT_FROM_CHECK = ("saved", "mobile", "checked", "start", "startMobile", "fields", "kronosChecked")
+MAX_KNOWN = 10         # entries in a request's "known"
+MAX_KNOWN_TEXT = 40    # characters in each of its values
+
+
+def _known(body):
+    """What the master list holds for this worker, from a request's "known" (D158): None when the request has none,
+    and then KRONOS checks nothing. Only the kinds cv_checks knows are kept; the rest is ignored. Never stored."""
+    known = body.get("known")
+    if known is None:
+        return None
+    if (not isinstance(known, dict) or len(known) > MAX_KNOWN
+            or any(not isinstance(v, (str, type(None))) or len(v or "") > MAX_KNOWN_TEXT for v in known.values())):
+        raise Refused(400, '"known" is what the master list holds, as text: {"dateOfBirth": "1991-03-05", '
+                           '"aadhaarLast4": "0124"}; "" or null for a kind it holds nothing of.')
+    return {kind: value for kind, value in known.items() if kind in cv_checks.PATHS}
 
 
 class Refused(Exception):
@@ -161,6 +181,7 @@ class Reader:
             raise Refused(400, "files lists the worker's files.")
         if len(files) > MAX_FILES:
             raise Refused(413, f"At most {MAX_FILES} files at a time.")
+        known = _known(body)
         sent = []
         with self.lock:
             try:
@@ -178,7 +199,8 @@ class Reader:
             for temporary, name in names.items():
                 text = text.replace(temporary, name)
             return text
-        return {"worker": worker, "bfCv": draft["bfCv"], "mobile": draft["mobile"], "extraction": draft["extraction"],
+        extraction = {**draft["extraction"], "checkedBy": cv_checks.kronos_checks(draft, known)}
+        return {"worker": worker, "bfCv": draft["bfCv"], "mobile": draft["mobile"], "extraction": extraction,
                 "files": [named(f) for f in draft["files"]], "pageCount": draft["pageCount"],
                 "problems": [named(p) for p in draft["problems"]]}
 
@@ -188,6 +210,15 @@ class Reader:
             raise Refused(400, "worker is letters, digits, - and _ (at most 64).")
         if not isinstance(body.get("saved"), dict):
             raise Refused(400, "saved is the BF CV as the checker saved it.")
+        checked = body.get("checked")
+        if isinstance(checked, dict) and any(isinstance(entry, dict) and str(entry.get("by", "")).strip().upper() == cv_checks.BY
+                                             for entry in checked.values()):
+            raise Refused(400, "KRONOS's own checks are never sent here: send only what a person approved. "
+                               "List the fields KRONOS checked and nobody changed in kronosChecked.")
+        by_kronos = body.get("kronosChecked")
+        if by_kronos is not None and not (isinstance(by_kronos, list) and len(by_kronos) <= 200
+                                          and all(isinstance(p, str) and len(p) <= 120 for p in by_kronos)):
+            raise Refused(400, "kronosChecked is a list of field paths.")
         record = {"id": worker, "at": dt.datetime.now().isoformat(timespec="seconds"),
                   **_masked({key: body[key] for key in KEPT_FROM_CHECK if key in body})}
         target = self.checked / f"{worker}.json"

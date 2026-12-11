@@ -167,6 +167,41 @@ encouraging, not proof; the real argument for a check digit is that it is arithm
 master list, so "the master list does not contradict it" cannot be tested against them: it would remove every wrong
 answer by definition. The measure here is therefore the proof alone, which is the stricter test.
 
+## Checked by KRONOS (11 Dec 2026, D158)
+
+The rule Boss chose ("KRONOS checks by itself") is in `reader/cv_checks.py`. A field is **checked by KRONOS** when all
+three hold, and the reader says so in `extraction.checkedBy` (by path: `{"by": "KRONOS", "proof", "master"}`, no value):
+
+1. **Its kind is cleared by the gate.** `python reader/cv_read.py gate <drafts> --key <answers> --split <halves>` counts,
+   per kind and per half, the answers the reader marked sure **on strong proof** (a label alone never counts). A kind
+   qualifies with at least 3 on each half and none wrong. `AUTO_KINDS` in `cv_checks.py` names the kinds that do; the gate
+   exits 1 when one no longer qualifies, so it is run after every change to the reader's rules. A kind joins by a code
+   change, never by itself.
+2. **It rests on strong proof**: `extraction.proof` has an entry (two documents agree, a check digit passes, the
+   passport's lines pass).
+3. **The master list does not contradict it.** The caller sends what the list holds (`known` in `POST /read`); a different
+   value leaves the field to a person. With no `known`, KRONOS checks nothing.
+
+Today (40 CVs, 20 a half, drafts rebuilt from the cached text):
+
+| Kind | Tune: sure on proof / wrong | Held: sure on proof / wrong | Checked by KRONOS |
+| --- | --- | --- | --- |
+| birth date | 5 / 0 | 4 / 0 | yes |
+| Aadhaar last 4 | 12 / 0 | 10 / 0 | yes |
+| passport last 4 | 1 / 0 | 2 / 0 | no: too few answers to say (3 needed on each half) |
+| name | 4 / 1 | 4 / 1 | no: wrong once on each half (the documents agreed on a name a word longer or shorter than the master list's) |
+| mobile, trade, processes | 0 | 0 | no: sure on a label alone, never on proof |
+
+Honest limits. The floor of 3 was chosen after the KR-1 counts of both halves were seen, so the held half is a check on a
+decision made with both in view, not a blind test; it errs on the side of fewer fields (it keeps passport last 4 out).
+Zero wrong in 4 to 12 answers is encouraging, not proof; what makes the two kinds sound is that their proof is
+arithmetic (a check digit) or two documents agreeing. The master-list condition (3) cannot be measured against these
+answers, since they are the master list: the numbers above are the proof's alone. Gender and PAN also have a proof but no
+known answers, so they are not cleared. Fields KRONOS checks are **not a person's checks**: `POST /checked` refuses them,
+`kronosChecked` lists them so scoring leaves them out, and "Mark work-ready" stays a person's click. Showing them in
+Server Test (KR-3) and the rule that training answers come only from a master-list match or a person's correction (KR-4)
+come next.
+
 ## From March 2027 (the new PC)
 
 1. Try a small open vision model (Apache 2.0 or MIT, at most about 7 billion parameters, D102) on the same answers; the

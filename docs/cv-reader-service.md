@@ -33,7 +33,7 @@ is how the reader is measured and later improved.
 **How good it is today** (8 Dec 2026, 40 real CVs on Boss's PC, against the master list): 145 of 240 scored fields are
 right (about 60%; 141 of 219, about 64%, before years of experience and IBR were scored too); 10 were wrong yet marked
 sure; every other miss is flagged amber or red. Nothing is trained: it is open OCR and rules. A person still checks
-every CV.
+every CV, except the fields KRONOS checks by itself (below).
 
 ## Showing a reading nobody has checked yet
 
@@ -42,12 +42,30 @@ KRONOS — not checked yet", with a button to check it. If BlueForce does the sa
 profile's own list is empty; never to employers or on the worker's own page; never in Find, on the BF CV or in a saved
 record; and never sent to `POST /checked`, which is for what a person has approved.
 
-## The contract (API version 2)
+## Checked by KRONOS (D158, 11 Dec 2026)
+
+Boss decided that KRONOS checks by itself: nobody was checking the CVs, so a field KRONOS is sure of on strong proof is
+shown as checked, and a person looks at the rest. A field is in `checkedBy` only when **all** of these hold:
+
+1. its kind has been cleared by `python reader/cv_read.py gate` on the 40 measured CVs: at least 3 answers sure on
+   strong proof on each half of the known answers, none wrong. Today: **birth date** (5 and 4 answers) and **Aadhaar
+   last 4** (12 and 10). Names are wrong once on each half; passport last 4 has only 1 and 2 answers; mobile, trade and
+   processes are never on strong proof;
+2. `extraction.proof` has an entry for it: two of the worker's documents agree, a check digit passes, or the passport's
+   lines pass; never one document's label;
+3. `known` was sent and the master list does not contradict it (a different value means a person looks).
+
+What BlueForce should do with it: show those fields as "Checked by KRONOS", with a label of their own, unlike a person's
+check and unlike "not checked yet". **"Mark work-ready" stays a person's click**, and it is the person who saves the
+CV. Never send KRONOS's checks to `POST /checked` as a person's; list them in `kronosChecked` instead. They are not
+answers to score or to train on (KR-4).
+
+## The contract (API version 3)
 
 The service listens on `127.0.0.1` only (default port 5185): nothing on the network can reach it, so call it from
 BlueForce's server on the same PC, never from client PCs. All bodies are JSON, UTF-8.
 
-`GET /health` → `200 {"ok": true, "api": 2, "engine": "KRONOS CV reader", "ocr": ["Tesseract", "RapidOCR"], "busy": false,
+`GET /health` → `200 {"ok": true, "api": 3, "engine": "KRONOS CV reader", "ocr": ["Tesseract", "RapidOCR"], "busy": false,
 "fill": ["xlsx", "docx"]}` (`fill` is empty when this PC cannot make the files; `/read` works the same either way).
 
 `POST /read`
@@ -56,7 +74,8 @@ BlueForce's server on the same PC, never from client PCs. All bodies are JSON, U
 {"worker": "c-000123",
  "files": [{"path": "c-000123/cv.pdf", "kind": "cv"},
            {"path": "c-000123/aadhaar.jpg", "kind": "other"},
-           {"name": "photo-of-cv.jpg", "data": "<base64>", "kind": "cv"}]}
+           {"name": "photo-of-cv.jpg", "data": "<base64>", "kind": "cv"}],
+ "known": {"dateOfBirth": "1991-03-05", "aadhaarLast4": "0124"}}
 ```
 
 - `worker` (optional): letters, digits, `-` and `_`, at most 64; it is only echoed back.
@@ -65,9 +84,18 @@ BlueForce's server on the same PC, never from client PCs. All bodies are JSON, U
   passport, certificates) check and fill the identity fields and certificates. At most 40 files and 64 MB a request.
 - Files read: `.pdf`, `.docx`, `.txt`, `.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`, `.bmp`, `.webp`; at most 12 pages a
   file.
+- `known` (optional, API 3, D158): what the master list holds for this worker, as text: `dateOfBirth` as `YYYY-MM-DD`,
+  `aadhaarLast4` and `passportLast4` as the last four characters (a masked number is fine). Send `{}` or `null` for a
+  kind the list holds nothing of. At most 10 entries of 40 characters; other keys are ignored. It is only compared with
+  the reading: it is never stored, logged or sent back. **Without `known`, KRONOS checks nothing.**
 
 → `200 {"worker", "bfCv", "mobile", "extraction", "files": [names read], "pageCount", "problems": ["name: why", ...]}`.
 A file that can't be read is listed in `problems`; the others are still read.
+
+`extraction.checkedBy` (D158) holds the fields KRONOS checked by itself, by field path, each
+`{"by": "KRONOS", "proof": "documents-agree" | "check-digit" | "passport-lines", "master": "agrees" | "silent"}`;
+`master` says whether the master list's value (from `known`) matched the reading or held nothing. It holds no value.
+Today only `personal.dateOfBirth` and `ids.Aadhaar.last4` can be there (see "Checked by KRONOS" below).
 
 `POST /checked`
 
@@ -79,6 +107,10 @@ A file that can't be read is listed in `problems`; the others are still read.
 
 → `200 {"kept": "c-000123.json"}`, written to the service's checked folder (one file per worker; a later one replaces
 it). Every string in it has its identity numbers cut to the last four characters first.
+
+`checked` is for what a person approved. An entry in it with `"by": "KRONOS"` is refused with `400`, and nothing is
+kept. To say which fields KRONOS checked and the person left alone, list their paths in `"kronosChecked": [...]`
+(API 3): they are kept, and `cv_read.py score --checked` leaves them out, because nobody looked at them.
 
 `POST /fill/xlsx` (D156): an Excel copy of figures BlueForce already shows.
 
