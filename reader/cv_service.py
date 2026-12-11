@@ -14,7 +14,9 @@
                    (compiler/kronos_fill.py, D156: made in memory; nothing of the request is read from disk or kept)
 
 `extraction` is BlueForce's AiExtraction (apps/web/src/domain/aiExtraction.ts): at, engine, pagesRead, fields (a field
-path to "high", "low" or "missing") and unreadable. `bfCv` is null when no file could be read at all.
+path to "high", "low" or "missing"), proof (a "high" field's strong proof: documents-agree, check-digit or
+passport-lines; a "high" field with none rests on one label) and unreadable. `bfCv` is null when no file could be
+read at all.
 
 It listens on 127.0.0.1 only: nothing on the network can reach it. A request must name this PC (Host), a browser page
 must come from an --allow-origin, and with --token-file every request carries the token as X-Reader-Token. Files are

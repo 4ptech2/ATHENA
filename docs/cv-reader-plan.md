@@ -130,6 +130,43 @@ master list, wrong and sure stayed at 3 (tune) and 7 (held). `cv_read.py coverag
 A CV that says only "5 years at ..." with no dates still gives no job: BlueForce needs a start date. Training waits for
 March 2027 and a few hundred checked CVs; each "Mark work-ready" adds one.
 
+## Which "sure" answers rest on proof (11 Dec 2026)
+
+Boss (11 Dec 2026): nobody is checking the CVs (no checked answer since 7 Dec), so KRONOS should mark a field as checked
+by itself when its proof is strong, and a person should look only at the doubtful ones. Step one is to measure what
+"sure" is worth, field by field, which the existing score could not say: it counted wrong-and-sure, not what made the
+reader sure.
+
+Each draft's `extraction` now has `proof`: for a field the reader marked "high" because **two of the worker's documents
+agree** (`documents-agree`), **a check digit passes** (`check-digit`, an Aadhaar number's Verhoeff digit) or **the
+passport's machine-readable lines pass their own check digits** (`passport-lines`), the kind of proof, by field path.
+Only `cv_fields.cross_check` finds any of them. A value that one document merely labels and the OCR read well (mobile,
+trade, processes, address, skills) is still "high" but has no proof: the report calls it `label only`. A second OCR
+engine never adds proof (`combine`). It is an extra key beside `fields`; BlueForce's flags read `fields` only and are
+unchanged.
+
+`python reader/cv_read.py score <drafts> --key <answers> --split <halves> --half tune|held --sure` prints, counts only,
+for each field the reader can mark sure: how many answers were sure, how many of them right and wrong against the
+known answers, and the same for each kind of proof. Today's drafts rebuilt from the cached text (no OCR run; the totals
+line is the same as before the change: wrong and sure 3 tune, 7 held):
+
+| Basis of "sure" | Tune: sure / wrong | Held: sure / wrong | Fields |
+| --- | --- | --- | --- |
+| check digit | 12 / 0 | 10 / 0 | Aadhaar last 4 |
+| passport lines | 3 / 0 | 4 / 0 | birth date (2 and 2), passport last 4 (1 and 2) |
+| documents agree | 7 / 1 | 6 / 1 | birth date (3 and 2), **name (4 and 4, 1 wrong each)** |
+| label only | 18 / 2 | 32 / 6 | mobile, trade, processes |
+
+What it shows: every wrong-and-sure answer on strong proof is a **name**. In both cases the documents agreed on a name
+that is a word longer or shorter than the master list's (`same_person` accepts the shorter name inside the longer). All the
+others (2 tune, 6 held) rest on a label alone. Birth date, Aadhaar last 4 and passport last 4 have **no wrong-and-sure
+answer on either half**. Gender and PAN are not in the known answers, so nothing here measures them.
+
+How far to trust that: 20 CVs a half, and 4 to 12 sure answers for each field on strong proof. Zero wrong in a dozen is
+encouraging, not proof; the real argument for a check digit is that it is arithmetic. Also, the known answers **are** the
+master list, so "the master list does not contradict it" cannot be tested against them: it would remove every wrong
+answer by definition. The measure here is therefore the proof alone, which is the stricter test.
+
 ## From March 2027 (the new PC)
 
 1. Try a small open vision model (Apache 2.0 or MIT, at most about 7 billion parameters, D102) on the same answers; the
