@@ -1,5 +1,6 @@
 """vclc: the VBA Forge toolchain.
 
+  python compiler/vclc.py drive init|check|report ROOT   manage local KRONOS storage (D170)
   python compiler/vclc.py check  FILES...            the validator: spec.md rules, grammar, type check
   python compiler/vclc.py test   FILES...            run every TEST in the reference interpreter
   python compiler/vclc.py build  FILES... [-o DIR]   compile, assemble, lint, write expected results
@@ -45,6 +46,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+# Storage also runs on a clean Python installation without the compiler dependencies.
+if __name__ == "__main__" and sys.argv[1:2] == ["drive"]:
+    import kronos_drive
+    sys.exit(kronos_drive.main(sys.argv[2:]))
+
 from errcodes import tag  # noqa: E402
 from vba_lint import lint, public_helpers  # noqa: E402
 from vcl_codegen import FORGELIB, CompileError, assemble, compile_build, compile_text, module_title  # noqa: E402
@@ -175,6 +181,9 @@ def cmd_mutate(files, snapshot, today):
 
 
 def main(argv):
+    if argv[1:2] == ["drive"]:
+        import kronos_drive
+        return kronos_drive.main(argv[2:])
     if len(argv) < 2 or argv[1] not in ("check", "test", "build", "mutate", "all", "pilot-check", "fmt", "corpus",
                                         "corpus-add", "export", "ask", "sim", "datagen", "bench"):
         print(__doc__)

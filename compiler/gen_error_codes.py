@@ -34,6 +34,7 @@ SITES = {
     "vcl_document.py": ("V", {"error": 0, "warning": 0, "Problem": 2}, set(), {}),
     "vcl_docx.py": ("X", {"DocxError": 0}, set(), {}),
     "vcl_interp.py": ("R", {"VclError": 0}, {"found", "failed"}, {}),
+    "kronos_drive.py": ("K", {}, set(), {}),
     "kronos_engine.py": ("K", {}, set(), {}),
 }
 PREFIX_NAMES = {"V": "validator and parser", "G": "grammar", "T": "type checker", "X": "fixture builder",

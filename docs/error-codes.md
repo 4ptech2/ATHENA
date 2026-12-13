@@ -609,3 +609,4 @@ message, `{...}` stands for the part that varies.
 | K002 | error | the vcl code block is empty: put the whole spec in it, or only # QUESTION: <one short question> | kronos_engine.py |
 | K003 | error | the reply has no vcl code block: reply with exactly one code block tagged vcl (rule 1) | kronos_engine.py |
 | K004 | error | this is a question, not a spec: KRONOS shows it to the person | kronos_engine.py |
+| K005 | error | Storage operation failed. Check the local folder, layout, links, permissions and budgets. | kronos_drive.py |
