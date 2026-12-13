@@ -22,6 +22,7 @@
  "K002": "the vcl code block is empty: put the whole spec in it, or only # QUESTION: <one short question>",
  "K003": "the reply has no vcl code block: reply with exactly one code block tagged vcl (rule 1)",
  "K004": "this is a question, not a spec: KRONOS shows it to the person",
+ "K005": "Storage operation failed. Check the local folder, layout, links, permissions and budgets.",
  "R001": "subscript out of range (VBA error 9): ARR({r}, {c}) of a {self.rows} x {self.cols} array",
  "R002": "subscript out of range (VBA error 9): no sheet {S.text_of(name)} in the workbook",
  "R003": "Excel error 1004: ADD_SHEET: {text} is not a valid sheet name (S23)",
