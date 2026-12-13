@@ -1,5 +1,5 @@
 # KRONOS offline: the same tiny server, for computers with Python instead of Node.js.
-import functools, http.server, io, os, re, secrets, socketserver, sys, threading, webbrowser, zipfile
+import functools, http.server, io, os, re, secrets, socketserver, sys, threading, time, webbrowser, zipfile
 from pathlib import Path
 
 PORT = 5181
@@ -54,23 +54,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_error(404)
         return super().send_head()
 
+    def refuse_post(self, status, length):
+        # Windows may reset a socket closed with unread bytes and lose the refusal.
+        # Bound both the bytes discarded and the total wait, even for a trickling client.
+        if length > 1024 * 1024:
+            return self.send_error(413)
+        deadline = time.monotonic() + 1
+        previous = self.connection.gettimeout()
+        try:
+            while length:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                self.connection.settimeout(left)
+                chunk = self.rfile.read1(min(length, 65536))
+                if not chunk:
+                    break
+                length -= len(chunk)
+        except OSError:
+            pass  # Best effort if the client stops sending.
+        finally:
+            self.connection.settimeout(previous)
+        self.send_error(status)
+
     def do_POST(self):
         self.close_connection = True
-        host = f"localhost:{PORT}"
-        if not self.server.drive or self.path != "/api/history":
-            return self.send_error(404)
-        expected = {"Host": host, "Origin": "http://" + host, "Content-Type": "application/octet-stream",
-                    "X-Kronos-Save": self.server.token}
-        if self.client_address[0] != "127.0.0.1" or any(self.headers.get_all(k) != [v] for k, v in expected.items()):
-            return self.send_error(403)
         lengths = self.headers.get_all("Content-Length", [])
         if "Transfer-Encoding" in self.headers or len(lengths) != 1 or not re.fullmatch("[0-9]{1,9}", lengths[0]):
             return self.send_error(400)
         length = int(lengths[0])
+        if not self.server.drive or self.path != "/api/history":
+            return self.refuse_post(404, length)
+        host = f"localhost:{PORT}"
+        expected = {"Host": host, "Origin": "http://" + host, "Content-Type": "application/octet-stream",
+                    "X-Kronos-Save": self.server.token}
+        if self.client_address[0] != "127.0.0.1" or any(self.headers.get_all(k) != [v] for k, v in expected.items()):
+            return self.refuse_post(403, length)
         if not 0 < length <= archive.MAX_BODY:
             return self.send_error(413)
         if not self.server.saving.acquire(timeout=10):
-            return self.send_error(503)
+            return self.refuse_post(503, length)
         try:
             body = self.rfile.read(length)
             if len(body) != length:

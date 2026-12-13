@@ -939,7 +939,16 @@ def run(args):
         controller = Controller(Path(tempfile.mkdtemp()) / "KGC KRONOS", ai=ai, today=datetime.date(2026, 10, 21))
     else:
         from kronos_engine import default_data_folder
-        data = Path(args.data) if args.data else default_data_folder()
+        try:
+            data = Path(args.data) if args.data else default_data_folder()
+        except (OSError, ValueError):
+            if args.data or not os.environ.get("KRONOS_DRIVE"):
+                raise
+            message = ("KRONOS could not open its storage folder. Check that KRONOS_DRIVE points to a local "
+                       "folder set up with vclc drive init. No work was saved elsewhere.")
+            emit(message, args.log)
+            messagebox.showerror("KGC KRONOS", message)
+            return 1
         ai = FakeAI(json.loads(Path(args.replies).read_text(encoding="utf-8"))) if args.ai == "fake" and args.replies \
             else None
         controller = Controller(data, ai=ai, today=args.today)
