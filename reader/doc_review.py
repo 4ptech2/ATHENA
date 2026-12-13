@@ -83,6 +83,8 @@ def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, c
                 row = docs[docs.max_row]
                 for cell in row[:2]:
                     cell.data_type = "s"  # Manifest strings, including an initial equals sign, are literal labels.
+                for cell in row[8:]:
+                    cell.number_format = "@"  # Text, so Excel keeps "3-4" in Your pages instead of making it a date.
                 if band in fills:
                     for cell in row:
                         cell.fill = fills[band]
@@ -94,6 +96,8 @@ def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, c
         sheet.freeze_panes = "A2"
         for col, width in enumerate(widths, 1):
             sheet.column_dimensions[get_column_letter(col)].width = width
+    for col in range(9, 13):  # rows Boss adds below keep Your kind, Your pages, Skip and the name as text too
+        docs.column_dimensions[get_column_letter(col)].number_format = "@"
     docs.auto_filter.ref = docs.dimensions
     pages.auto_filter.ref = pages.dimensions
     with target.open("xb") as stream:

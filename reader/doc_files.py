@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
@@ -28,6 +29,7 @@ KINDS = {
 }
 HEADERS = ("BF ID", "Name", "Source", "Pages", "Kind", "Subtype", "How sure", "Why",
            "Your kind", "Your pages", "Skip", "New file name")
+COPIED = cv_text.IMAGES | {".docx", ".txt"}  # filed byte for byte as one document
 UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 RESERVED = re.compile(r"^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])(?:\s*\.|$)", re.I)
 
@@ -57,11 +59,25 @@ def page_numbers(value, limit):
     return numbers
 
 
+def git_ignored(top, path):
+    """True only when git confirms that `path` is ignored in the work tree at `top` (a tracked file is not)."""
+    try:
+        done = subprocess.run(["git", "-C", str(top), "check-ignore", "-q", str(path)],
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def guarded(path, forbidden):
+    """Refuse a path in this repo, an archive or a source folder, and one inside any other git work tree unless
+    that work tree ignores it (BlueForce-RealData lives in D:\\BlueForce's private history, which ignores data)."""
     resolved = path.resolve()
     if ("rar" in [p.casefold() for p in (*path.parts, *resolved.parts)]
-            or any(resolved.is_relative_to(base) for base in forbidden)
-            or any((p / ".git").exists() for p in (resolved, *resolved.parents))):
+            or any(resolved.is_relative_to(base) for base in forbidden)):
+        raise Refusal("Choose an output folder outside repositories, archives and source folders.")
+    top = next((p for p in (resolved, *resolved.parents) if (p / ".git").exists()), None)
+    if top is not None and not git_ignored(top, resolved):
         raise Refusal("Choose an output folder outside repositories, archives and source folders.")
     return resolved
 
@@ -75,11 +91,12 @@ def inside(root, rel, forbidden):
 
 def read_reviews(book, sources):
     sheet = book["Documents"]
-    if tuple(c.value for c in sheet[1]) != HEADERS:
+    if tuple(c.value for c in sheet[1])[:len(HEADERS)] != HEADERS:
         raise Refusal("The Documents columns differ from the original workbook.")
     grouped = defaultdict(list)
     for n, row in enumerate(sheet.values, 1):
-        if n == 1 or not any(v is not None for v in row):
+        row = (tuple(row) + (None,) * len(HEADERS))[:len(HEADERS)]  # columns Boss adds on the right are notes
+        if n == 1 or not any(v not in (None, "") for v in row):
             continue
         key = str(row[2]).partition(" - ")[0]
         if key not in sources:
@@ -88,14 +105,58 @@ def read_reviews(book, sources):
     return grouped
 
 
+def kind_code(typed):
+    """A kind as Boss may type it: its code (uan_pf), its BlueForce label (UAN / PF) or its file name (UAN - PF)."""
+    typed = str(typed).strip().casefold()
+    aliases = {}
+    for code, (label, _, stem) in KINDS.items():
+        if code != "marksheet":
+            aliases[label.casefold()] = code
+        aliases.setdefault(stem.casefold(), code)
+    code = aliases.get(typed, typed.replace(" ", "_"))
+    if code not in KINDS:
+        raise Refusal("Enter a recognised document kind.")
+    return code
+
+
+def choice(info, doc, kind, selected, name):
+    """(kind, file name, pages) for one document to write; `doc` is KRONOS's proposal, or None for an added row."""
+    kind = kind_code(kind) if kind else doc["kind"]
+    default = KINDS[kind][2]
+    if doc and kind == doc["kind"] == "certificate" and doc.get("subtype") not in (None, "other"):
+        default += " - " + doc["subtype"].replace("_", " ").upper()
+    stem = default if name in (None, "") else check_name(str(name))
+    return kind, check_name(stem + Path(info["path"]).suffix.lower()), selected
+
+
 def validated(info, rows, accept_high):
-    """Compare original proposals to the sidecar before trusting the four editable columns."""
+    """Compare original proposals to the sidecar before trusting the four editable columns. A row whose Pages cell
+    is empty is a document Boss added (to split one of KRONOS's proposals): it needs Your kind and Your pages."""
     limit = info["pageCount"]
     originals = {tuple(d["pages"]): d for d in info["documents"]}
     found, used, result, errors = set(), set(info["dropped"]), [], {}
     waiting = False
+
+    def take(selected):
+        if len(set(selected)) != len(selected) or used.intersection(selected):
+            raise Refusal("A page is assigned more than once.")
+        used.update(selected)
+
     for n, row in rows:
         try:
+            kind, pages, skip, name = row[8:12]
+            skip_mark = str(skip or "").strip().lower()
+            if skip_mark not in ("", "yes", "y", "x", "true", "1"):
+                raise Refusal("Mark Skip with Yes or leave it empty.")
+            if row[3] in (None, ""):
+                if any(v not in (None, "") for v in row[4:8]):
+                    raise Refusal("Restore the original document row and use Your pages for corrections.")
+                if skip_mark or not kind or pages in (None, ""):
+                    raise Refusal("An added row needs Your kind and Your pages, and no Skip.")
+                selected = page_numbers(pages, limit)
+                take(selected)
+                result.append(choice(info, None, kind, selected, name))
+                continue
             proposed = tuple(page_numbers(row[3], limit))
             doc = originals.get(proposed)
             if not doc or proposed in found:
@@ -104,34 +165,14 @@ def validated(info, rows, accept_high):
             if ((row[0] or "") != info["bfId"] or (row[1] or "") != info["name"]
                     or row[4:7] != (doc["kind"], doc.get("subtype"), doc["confidence"].title())):
                 raise Refusal("Restore the original worker, kind and confidence columns.")
-            kind, pages, skip, name = row[8:]
-            skip_mark = str(skip or "").strip().lower()
-            if skip_mark not in ("", "yes", "y", "x", "true", "1"):
-                raise Refusal("Mark Skip with Yes or leave it empty.")
-            auto = accept_high and doc["confidence"] == "high" and all(v is None for v in row[8:])
+            auto = accept_high and doc["confidence"] == "high" and all(v in (None, "") for v in row[8:12])
             if not skip_mark and not kind and not auto:
                 waiting = True
                 continue
-            selected = page_numbers(pages if pages is not None else row[3], limit)
-            if len(set(selected)) != len(selected) or used.intersection(selected):
-                raise Refusal("A page is assigned more than once.")
-            used.update(selected)
-            if skip_mark:
-                continue
-            typed = str(kind or doc["kind"]).strip().casefold()
-            aliases = {label.casefold(): code for code, (label, _, _) in KINDS.items() if code != "marksheet"}
-            kind = aliases.get(typed, typed)
-            if typed == "certificate" and doc["kind"] == "marksheet":
-                kind = "certificate" if row[8] else "marksheet"
-            if kind not in KINDS:
-                raise Refusal("Enter a recognised document kind.")
-            suffix = Path(info["path"]).suffix.lower()
-            default = KINDS[kind][2]
-            if kind == doc["kind"] == "certificate" and doc.get("subtype") not in (None, "other"):
-                default += " - " + doc["subtype"].replace("_", " ").upper()
-            stem = default if name is None else check_name(name)
-            filename = check_name(stem + suffix)
-            result.append((kind, filename, selected))
+            selected = page_numbers(row[3] if pages in (None, "") else pages, limit)
+            take(selected)
+            if not skip_mark:
+                result.append(choice(info, doc, kind, selected, name))
         except Refusal as error:
             errors[n] = str(error)
     first = rows[0][0] if rows else 0
@@ -140,6 +181,11 @@ def validated(info, rows, accept_high):
     if not errors and not waiting and used != set(range(1, limit + 1)):
         errors[first] = "A page is neither used nor skipped."
     return result, waiting, errors
+
+
+def review_mark(choices):
+    """What Boss chose for a source, so a later run can tell a changed review from the one already filed."""
+    return hashlib.sha256(json.dumps(sorted(choices), ensure_ascii=False).encode()).hexdigest()
 
 
 def dump_atomic(path, data):
@@ -182,10 +228,8 @@ def output_lock(root, forbidden):
 
 
 def available(path, reserved, numbered):
-    num = 0
+    num = 1  # an unnumbered "Aadhaar.pdf" counts as the first, so the next is "Aadhaar 2.pdf"
     candidate = path if not numbered else path.with_name(path.stem + " 1" + path.suffix)
-    if numbered:
-        num = 1
     while candidate.exists() or candidate.is_symlink() or candidate in reserved:
         num += 1
         tail = f" {num}{path.suffix}"
@@ -310,11 +354,13 @@ def file_source(root, forbidden, info, raw, choices, folder, left, numbered, led
         if written + skipped != info["pageCount"]:
             raise Refusal("Output and skipped pages do not match the source.")
         record = {"worker": info["worker"], "folder": folder, "left": info["worker"] in left, "files": files,
-                  "sha256": info["sha256"], "pagesWritten": written, "pagesSkipped": skipped}
+                  "sha256": info["sha256"], "review": review_mark(choices),
+                  "pagesWritten": written, "pagesSkipped": skipped}
         ledger["pending"] = {"key": key, "record": record, "staged": staged}
         dump_atomic(log, ledger)
         pending_saved = True
         finish_pending(root, forbidden, ledger, log, index)
+        return record
     finally:
         if not pending_saved:
             ledger.pop("pending", None)
@@ -417,6 +463,8 @@ def _apply(workbook, output, accept_high, left_path):
                     if key in ledger["done"]:
                         if ledger["done"][key]["sha256"] != info["sha256"]:
                             raise Refusal("A different version of this source was already filed.")
+                        if ledger["done"][key].get("review") != review_mark(choices):
+                            raise Refusal("Already filed with other choices. KRONOS leaves filed files as they are.")
                         counts["already"] += 1
                         continue
                     if any(r["folder"].casefold() == folder.casefold() and r["worker"] != info["worker"]
@@ -426,21 +474,26 @@ def _apply(workbook, output, accept_high, left_path):
                     if suffix == ".pdf":
                         with pdf.PdfDocument(raw) as doc:
                             actual = len(doc)
-                    elif suffix in cv_text.IMAGES | {".docx"}:
+                    elif suffix in COPIED:
                         actual = 1
                     else:
-                        raise Refusal("Only PDFs, pictures and Word files can be filed.")
+                        raise Refusal("Only PDFs, pictures, Word and text files can be filed.")
                     if actual != info["pageCount"]:
                         raise Refusal("The original page count differs from the review.")
-                    file_source(root, forbidden, info, raw, choices, folder, left, numbered, ledger, log, index, key)
+                    record = file_source(root, forbidden, info, raw, choices, folder, left, numbered, ledger, log,
+                                         index, key)
                     counts["filed"] += 1
+                    counts["files"] += len(record["files"])
+                    counts["pages written"] += record["pagesWritten"]
+                    counts["pages skipped"] += record["pagesSkipped"]
                 except (Refusal, OSError, pdf.PdfiumError) as error:
                     if "pending" in ledger:
                         raise
                     print(f"{source_key}: {error if isinstance(error, Refusal) else 'Could not file this source.'}",
                           file=sys.stderr)
                     counts["refused"] += 1
-    print(f"{counts['filed']} sources filed, {counts['already']} already filed, "
+    print(f"{counts['filed']} sources filed ({counts['files']} files, {counts['pages written']} pages written, "
+          f"{counts['pages skipped']} skipped), {counts['already']} already filed, "
           f"{counts['waiting']} waiting for review, {counts['refused']} refused")
     return int(bool(counts["refused"]))
 

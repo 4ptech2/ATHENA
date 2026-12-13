@@ -1415,5 +1415,301 @@ class DocsPlan(unittest.TestCase):
                 self.assertNotIn(hidden, cells)
 
 
+def multi_pdf(*pages_lines):
+    """An invented PDF with one text page per list of lines; None makes an empty page."""
+    with pypdfium2.PdfDocument.new() as packet:
+        for lines in pages_lines:
+            if lines is None:
+                packet.new_page(300, 400).close()
+                continue
+            with pypdfium2.PdfDocument(text_pdf(lines)) as one:
+                packet.import_pages(one)
+        out = io.BytesIO()
+        packet.save(out)
+    return out.getvalue()
+
+
+@unittest.skipIf(pypdfium2 is None, "pypdfium2 is not installed")
+class SplitFiles(unittest.TestCase):
+    """DS-4: docs-apply files a reviewed workbook's sources into worker folders (D166). Invented files only."""
+
+    def setUp(self):
+        import doc_files
+        self.doc_files = doc_files
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.src = self.root / "received"
+        self.src.mkdir()
+        self.out = self.root / "workers"
+
+    def source(self, name, data, worker="r-1098765", who="Invented Worker", documents=(), dropped=(), pages=None):
+        path = self.src / name
+        path.write_bytes(data)
+        if pages is None:
+            with pypdfium2.PdfDocument(data) as doc:
+                pages = len(doc)
+        import hashlib
+        return {"path": str(path), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "worker": worker,
+                "bfId": worker, "name": who, "pageCount": pages, "dropped": list(dropped),
+                "documents": [dict({"reasons": ["invented"], "confidence": "high"}, **d) for d in documents]}
+
+    def review(self, sources, edits=None, added=()):
+        """Write a review pair as docs-plan does; `edits` maps (source number, row in it) to the four editable cells."""
+        import openpyxl
+        import uuid
+        book = openpyxl.Workbook()
+        book.properties.identifier = uuid.uuid4().hex
+        sheet = book.active
+        sheet.title = "Documents"
+        sheet.append(list(self.doc_files.HEADERS))
+        mapping = {}
+        for s, info in enumerate(sources, 1):
+            key = f"Source {s}"
+            mapping[key] = info
+            for r, doc in enumerate(info["documents"]):
+                mine = (edits or {}).get((s, r), (None, None, None, None))
+                sheet.append([info["bfId"], info["name"], f"{key} - {Path(info['path']).name}",
+                              ", ".join(map(str, doc["pages"])), doc["kind"], doc.get("subtype"),
+                              doc["confidence"].title(), "invented", *mine])
+        for s, cells in added:
+            sheet.append([None, None, f"Source {s}", None, None, None, None, None, *cells])
+        book.create_sheet("Pages")
+        book.create_sheet("Summary")
+        workbook = self.root / "docs-review.xlsx"
+        book.save(workbook)
+        workbook.with_suffix(".sources.json").write_text(
+            json.dumps({"review": book.properties.identifier, "sources": mapping}), encoding="utf-8")
+        return workbook
+
+    def apply(self, workbook, *extra, out=None):
+        err, std = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(std):
+            rc = cv_read.main(["docs-apply", str(workbook), "--out", str(out or self.out), *extra])
+        return rc, std.getvalue(), err.getvalue()
+
+    def tree(self):
+        return sorted(p.relative_to(self.out).as_posix() for p in self.out.rglob("*") if p.is_file()
+                      and not p.name.startswith("."))
+
+    def test_splits_pdf_into_kind_folders_and_rerun_writes_nothing(self):
+        info = self.source("bundle.pdf", multi_pdf(CV.splitlines(), CV.splitlines(), ID_CARD.splitlines(), None,
+                                                   ["Certificate of welder qualification"]),
+                           documents=[{"kind": "cv", "pages": [1, 2]}, {"kind": "aadhaar", "pages": [3]},
+                                      {"kind": "certificate", "subtype": "wpq", "pages": [5]}], dropped=[4])
+        workbook = self.review([info])
+        rc, out, err = self.apply(workbook, "--accept-high")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("1 sources filed (3 files, 4 pages written, 1 skipped)", out)
+        folder = "BFID-01-98765 Invented Worker"
+        self.assertEqual(self.tree(), [f"{folder}/1 CV/CV.pdf", f"{folder}/2 ID/Aadhaar.pdf",
+                                       f"{folder}/3 Certificates/Certificate - WPQ.pdf",
+                                       "documents-log.json", "documents.json"])
+        with pypdfium2.PdfDocument(str(self.out / folder / "1 CV" / "CV.pdf")) as cv:
+            self.assertEqual(len(cv), 2)
+        index = json.loads((self.out / "documents.json").read_text(encoding="utf-8"))
+        worker = index["workers"]["r-1098765"]
+        self.assertEqual((worker["folders"], worker["left"]), ([folder], False))
+        self.assertEqual([(f["kind"], f["source"]["pages"]) for f in worker["files"]],
+                         [("CV", [1, 2]), ("Aadhaar", [3]), ("Certificate", [5])])
+        self.assertTrue(all(f["source"]["path"] == info["path"] and f["viewable"] for f in worker["files"]))
+        before = {p: p.stat().st_mtime_ns for p in self.out.rglob("*") if p.is_file()}
+        rc, out, err = self.apply(workbook, "--accept-high")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("0 sources filed", out)
+        self.assertIn("1 already filed", out)
+        self.assertEqual(before, {p: p.stat().st_mtime_ns for p in self.out.rglob("*") if p.is_file()})
+
+    def test_untouched_rows_wait_unless_high_rows_are_accepted(self):
+        high = self.source("a.pdf", multi_pdf(ID_CARD.splitlines()), documents=[{"kind": "aadhaar", "pages": [1]}])
+        low = self.source("b.pdf", multi_pdf(["Loose fragment"]),
+                          documents=[{"kind": "other", "pages": [1], "confidence": "low"}])
+        workbook = self.review([high, low])
+        rc, out, _ = self.apply(workbook)
+        self.assertEqual(rc, 0)
+        self.assertIn("0 sources filed", out)
+        self.assertIn("2 waiting for review", out)
+        self.assertFalse(self.out.exists())
+        rc, out, _ = self.apply(workbook, "--accept-high")
+        self.assertIn("1 sources filed", out)
+        self.assertIn("1 waiting for review", out)
+        workbook.unlink()
+        workbook.with_suffix(".sources.json").unlink()
+        workbook = self.review([high, low], edits={(2, 0): ("Bank", None, None, "Passbook front")})
+        rc, out, err = self.apply(workbook, "--accept-high")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("1 sources filed", out)
+        self.assertIn("1 already filed", out)
+        self.assertIn("BFID-01-98765 Invented Worker/4 Bank/Passbook front.pdf", self.tree())
+
+    def test_each_refusal_names_the_row_and_writes_nothing(self):
+        info = self.source("two.pdf", multi_pdf(ID_CARD.splitlines(), ["Bank passbook IFSC"]),
+                           documents=[{"kind": "aadhaar", "pages": [1]}, {"kind": "bank", "pages": [2]}])
+        cases = {
+            "outside this source": {(1, 0): ("Aadhaar", "3", None, None)},
+            "more than once": {(1, 0): ("Aadhaar", "1-2", None, None), (1, 1): ("Bank", None, None, None)},
+            "recognised document kind": {(1, 0): ("Spaceship", None, None, None), (1, 1): ("Bank", None, None, None)},
+            "Skip with Yes": {(1, 0): ("Aadhaar", None, None, None), (1, 1): (None, None, "maybe", None)},
+            "safe Windows name": {(1, 0): ("Aadhaar", None, None, "CON"), (1, 1): ("Bank", None, None, None)},
+        }
+        for words, edits in cases.items():
+            with self.subTest(words):
+                workbook = self.review([info], edits=edits)
+                rc, out, err = self.apply(workbook)
+                self.assertEqual(rc, 1)
+                self.assertIn(words, err)
+                self.assertRegex(err, r"Source 1, row [23]:")
+                self.assertIn("1 refused", out)
+                self.assertFalse(self.out.exists())
+                workbook.unlink()
+                workbook.with_suffix(".sources.json").unlink()
+        workbook = self.review([info], edits={(1, 0): ("Aadhaar", None, None, None), (1, 1): ("Bank", "", "", None)})
+        self.assertEqual(self.apply(workbook)[0], 0)
+        # an empty Your pages means the proposal's own pages, and an empty Skip is no skip
+        self.assertIn("BFID-01-98765 Invented Worker/4 Bank/Bank passbook.pdf", self.tree())
+        workbook.unlink()
+        workbook.with_suffix(".sources.json").unlink()
+        three = self.source("three.pdf", multi_pdf(ID_CARD.splitlines(), ["Bank passbook IFSC"], ["more"]),
+                            documents=[{"kind": "aadhaar", "pages": [1]}, {"kind": "bank", "pages": [2, 3]}])
+        workbook = self.review([three], edits={(1, 0): ("Aadhaar", None, None, None), (1, 1): ("Bank", "2", None, None)})
+        rc, _, err = self.apply(workbook)
+        self.assertEqual(rc, 1)
+        self.assertIn("A page is neither used nor skipped.", err)
+
+    def test_an_added_row_splits_one_proposal_in_two(self):
+        info = self.source("joined.pdf", multi_pdf(CV.splitlines(), ["Trade test certificate"]),
+                           documents=[{"kind": "cv", "pages": [1, 2], "confidence": "medium"}])
+        workbook = self.review([info], edits={(1, 0): ("CV", "1", None, None)},
+                               added=[(1, ("Certificate", "2", None, "Certificate - trade test"))])
+        rc, out, err = self.apply(workbook)
+        self.assertEqual((rc, err), (0, ""))
+        folder = "BFID-01-98765 Invented Worker"
+        self.assertEqual(self.tree()[:2], [f"{folder}/1 CV/CV.pdf", f"{folder}/3 Certificates/Certificate - trade test.pdf"])
+        workbook.unlink()
+        workbook.with_suffix(".sources.json").unlink()
+        for cells in (("Certificate", None, None, None), (None, "2", None, None), ("Certificate", "2", "Yes", None)):
+            workbook = self.review([info], edits={(1, 0): ("CV", "1", None, None)}, added=[(1, cells)])
+            rc, _, err = self.apply(workbook, out=self.root / "other")
+            self.assertEqual(rc, 1)
+            self.assertIn("An added row needs Your kind and Your pages, and no Skip.", err)
+            workbook.unlink()
+            workbook.with_suffix(".sources.json").unlink()
+
+    def test_pictures_word_and_text_are_copied_byte_for_byte_and_numbered(self):
+        front, back = b"\xff\xd8 invented front", b"\xff\xd8 invented back"
+        sources = [self.source("front.jpeg", front, pages=1, documents=[{"kind": "aadhaar", "pages": [1]}]),
+                   self.source("back.jpeg", back, pages=1, documents=[{"kind": "aadhaar", "pages": [1]}]),
+                   self.source("uan.txt", b"UAN invented", pages=1, documents=[{"kind": "uan_pf", "pages": [1]}]),
+                   self.source("cv.docx", b"PK invented", pages=1, documents=[{"kind": "cv", "pages": [1]}])]
+        rc, out, err = self.apply(self.review(sources), "--accept-high")
+        self.assertEqual((rc, err), (0, ""))
+        folder = self.out / "BFID-01-98765 Invented Worker"
+        self.assertEqual((folder / "2 ID" / "Aadhaar 1.jpeg").read_bytes(), front)
+        self.assertEqual((folder / "2 ID" / "Aadhaar 2.jpeg").read_bytes(), back)
+        self.assertEqual((folder / "5 Other" / "UAN - PF.txt").read_bytes(), b"UAN invented")
+        self.assertEqual((folder / "1 CV" / "CV.docx").read_bytes(), b"PK invented")
+        index = json.loads((self.out / "documents.json").read_text(encoding="utf-8"))
+        viewable = {f["name"]: f["viewable"] for f in index["workers"]["r-1098765"]["files"]}
+        self.assertEqual((viewable["CV.docx"], viewable["Aadhaar 1.jpeg"]), (False, True))
+
+    def test_hand_added_files_survive_and_a_changed_review_is_refused(self):
+        one = self.source("one.pdf", multi_pdf(ID_CARD.splitlines()), documents=[{"kind": "aadhaar", "pages": [1]}])
+        workbook = self.review([one])
+        self.assertEqual(self.apply(workbook, "--accept-high")[0], 0)
+        folder = self.out / "BFID-01-98765 Invented Worker" / "2 ID"
+        (folder / "Boss note.pdf").write_bytes(b"by hand")
+        filed = (folder / "Aadhaar.pdf").read_bytes()
+        workbook.unlink()
+        workbook.with_suffix(".sources.json").unlink()
+        two = self.source("two.pdf", multi_pdf(ID_CARD.splitlines()), documents=[{"kind": "aadhaar", "pages": [1]}],
+                          who="Invented Worker")
+        workbook = self.review([one, two], edits={(1, 0): ("PAN", None, None, None)})
+        rc, out, err = self.apply(workbook, "--accept-high")
+        self.assertEqual(rc, 1)
+        self.assertIn("Source 1: Already filed with other choices.", err)
+        self.assertIn("1 sources filed", out)
+        self.assertEqual((folder / "Boss note.pdf").read_bytes(), b"by hand")
+        self.assertEqual((folder / "Aadhaar.pdf").read_bytes(), filed)
+        self.assertTrue((folder / "Aadhaar 2.pdf").is_file())
+        self.assertFalse((self.out / "BFID-01-98765 Invented Worker" / "2 ID" / "PAN.pdf").exists())
+
+    def test_left_workers_get_their_mark(self):
+        info = self.source("a.pdf", multi_pdf(ID_CARD.splitlines()), worker="r-1200001",
+                           documents=[{"kind": "aadhaar", "pages": [1]}])
+        left = self.root / "left.json"
+        left.write_text(json.dumps(["r-1200001"]))
+        rc, _, err = self.apply(self.review([info]), "--accept-high", "--left", str(left))
+        self.assertEqual((rc, err), (0, ""))
+        self.assertTrue((self.out / "BFID-01-90001 Invented Worker (Left)" / "2 ID" / "Aadhaar.pdf").is_file())
+        index = json.loads((self.out / "documents.json").read_text(encoding="utf-8"))
+        self.assertTrue(index["workers"]["r-1200001"]["left"])
+
+    def test_outputs_stay_out_of_repositories_and_sources(self):
+        info = self.source("a.pdf", multi_pdf(ID_CARD.splitlines()), documents=[{"kind": "aadhaar", "pages": [1]}])
+        workbook = self.review([info])
+        for out in (ROOT / "build-should-not-exist", self.src / "split", self.root / "rar" / "out"):
+            rc, _, err = self.apply(workbook, "--accept-high", out=out)
+            self.assertEqual(rc, 1)
+            self.assertIn("outside repositories, archives and source folders", err)
+            self.assertFalse(out.exists())
+        import shutil
+        import subprocess
+        if not shutil.which("git"):
+            self.skipTest("git is not installed")
+        tree = self.root / "private"
+        tree.mkdir()
+        subprocess.run(["git", "init", "-q", str(tree)], check=True)
+        (tree / ".gitignore").write_text("data/\n")
+        rc, _, err = self.apply(workbook, "--accept-high", out=tree / "workers")
+        self.assertEqual(rc, 1)
+        self.assertIn("outside repositories", err)
+        rc, _, err = self.apply(workbook, "--accept-high", out=tree / "data" / "workers")
+        self.assertEqual((rc, err), (0, ""))
+
+    def test_a_run_stopped_midway_is_finished_by_the_next(self):
+        info = self.source("a.pdf", multi_pdf(ID_CARD.splitlines(), ["Bank passbook IFSC"]),
+                           documents=[{"kind": "aadhaar", "pages": [1]}, {"kind": "bank", "pages": [2]}])
+        workbook = self.review([info])
+        from unittest.mock import patch
+        real, calls = self.doc_files.publish, []
+
+        def flaky(temp, final):
+            calls.append(final)
+            if len(calls) == 2:
+                raise OSError("invented power cut")
+            real(temp, final)
+
+        with patch.object(self.doc_files, "publish", flaky):
+            self.assertEqual(self.apply(workbook, "--accept-high")[0], 1)
+        log = json.loads((self.out / "documents-log.json").read_text(encoding="utf-8"))
+        self.assertIn("pending", log)
+        rc, out, err = self.apply(workbook, "--accept-high")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("1 already filed", out)
+        folder = "BFID-01-98765 Invented Worker"
+        self.assertEqual(self.tree(), [f"{folder}/2 ID/Aadhaar.pdf", f"{folder}/4 Bank/Bank passbook.pdf",
+                                       "documents-log.json", "documents.json"])
+        self.assertNotIn("pending", json.loads((self.out / "documents-log.json").read_text(encoding="utf-8")))
+
+    def test_the_workbook_and_its_sources_file_must_match(self):
+        info = self.source("a.pdf", multi_pdf(ID_CARD.splitlines()), documents=[{"kind": "aadhaar", "pages": [1]}])
+        workbook = self.review([info])
+        sidecar = workbook.with_suffix(".sources.json")
+        data = json.loads(sidecar.read_text(encoding="utf-8"))
+        sidecar.write_text(json.dumps(dict(data, review="another")), encoding="utf-8")
+        rc, _, err = self.apply(workbook, "--accept-high")
+        self.assertEqual(rc, 1)
+        self.assertIn("do not match", err)
+        sidecar.unlink()
+        rc, _, err = self.apply(workbook, "--accept-high")
+        self.assertIn("matching sources file", err)
+        Path(info["path"]).write_bytes(multi_pdf(["changed"]))
+        sidecar.write_text(json.dumps(data), encoding="utf-8")
+        rc, _, err = self.apply(workbook, "--accept-high")
+        self.assertEqual(rc, 1)
+        self.assertIn("changed after review", err)
+        self.assertFalse(self.out.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
