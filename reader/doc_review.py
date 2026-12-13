@@ -1,6 +1,9 @@
 """Write the DS-3 reviewer workbook using DS-1 labels and DS-2 document proposals."""
 import datetime as dt
+import hashlib
+import json
 import re
+import uuid
 from collections import Counter
 from pathlib import Path
 
@@ -23,9 +26,12 @@ def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, c
     out.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
     target = out / f"docs-review-{dt.date.today().isoformat()}.xlsx"
-    if target.exists():
+    sidecar = target.with_suffix(".sources.json")
+    if target.exists() or sidecar.exists():
         raise SystemExit("A review workbook already exists for today. Choose another output folder.")
     book = Workbook()
+    book.properties.identifier = uuid.uuid4().hex
+    sources = {}
     docs = book.active
     docs.title = "Documents"
     pages = book.create_sheet("Pages")
@@ -50,11 +56,19 @@ def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, c
             basename = display(path.name)
             source = f"Source {counts['Sources']}" + (f" - {basename}" if basename else "")
             try:
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
                 rows = cached_text(path, cache, exe, lang, max_pages=None)["pages"]
+                if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                    raise OSError("Source changed during planning.")
             except (cv_text.ReadError, OSError):
                 counts["Unreadable sources"] += 1
                 continue
             plan = doc_split.propose(rows, path)
+            sources[source.split(" - ", 1)[0]] = {
+                "path": str(path), "size": path.stat().st_size, "sha256": digest,
+                "worker": worker, "bfId": bf_id, "name": name, "pageCount": len(rows),
+                "dropped": plan["dropped"], "documents": plan["documents"],
+            }
             counts["Dropped blank pages"] += len(plan["dropped"])
             counts["Pages"] += len(rows)
             for number, page in enumerate(rows, 1):
@@ -85,6 +99,13 @@ def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, c
     with target.open("xb") as stream:
         try:
             book.save(stream)
+            with sidecar.open("x", encoding="utf-8") as mapping:
+                try:
+                    json.dump({"review": book.properties.identifier, "sources": sources}, mapping, ensure_ascii=False)
+                except Exception:
+                    mapping.close()
+                    sidecar.unlink()
+                    raise
         except Exception:
             stream.close()
             target.unlink()
