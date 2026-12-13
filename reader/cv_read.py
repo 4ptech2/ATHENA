@@ -645,6 +645,7 @@ def main(argv=None):
     plan.add_argument("--out", required=True)
     plan.add_argument("--cache", required=True)
     plan.add_argument("--names", help="optional JSON object mapping worker keys to display names")
+    plan.add_argument("--kinds", help="optional JSON object mapping manifest paths to the kind BlueForce recorded")
     plan.add_argument("--lang", default="eng+hin")
     s = sub.add_parser("score")
     s.add_argument("drafts")
@@ -678,7 +679,10 @@ def main(argv=None):
         names = json.loads(Path(args.names).read_text(encoding="utf-8")) if args.names else {}
         if not isinstance(names, dict):
             parser.error("--names must contain a JSON object mapping worker keys to names")
-        return write_review(manifest_of(args), names, manifest_paths, cached_text, exe, lang, out, cache)
+        kinds = json.loads(Path(args.kinds).read_text(encoding="utf-8")) if args.kinds else {}
+        if not isinstance(kinds, dict) or not all(isinstance(v, str) for v in kinds.values()):
+            parser.error("--kinds must contain a JSON object mapping file paths to kinds")
+        return write_review(manifest_of(args), names, manifest_paths, cached_text, exe, lang, out, cache, kinds)
     return {"read": read, "score": score, "split": split, "coverage": coverage, "gate": gate}[args.command](args)
 
 
