@@ -1,8 +1,9 @@
 # KRONOS offline: the same tiny server, for computers with Python instead of Node.js.
-import functools, http.server, os, socketserver, sys, threading, webbrowser
+import functools, http.server, io, os, re, secrets, socketserver, sys, threading, webbrowser, zipfile
+from pathlib import Path
 
 PORT = 5181
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "app"))
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     # Keep a connection open for the next request, as Node.js and Windows' own server do. With HTTP/1.0 every one of
@@ -17,8 +18,89 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
     def end_headers(self):
-        self.send_header('Cache-Control', 'no-cache')
+        self.send_header('Cache-Control', 'no-store' if self.server.drive else 'no-cache')
         super().end_headers()
+
+    def send_head(self):
+        if not self.server.drive:
+            return super().send_head()
+        if self.headers.get_all("Host") != [f"localhost:{PORT}"]:
+            return self.send_error(403)
+        # No listing, redirects or links into the private store, including Windows junctions.
+        path = Path(self.translate_path(self.path))
+        try:
+            root = Path(self.directory).absolute()
+            if path == root:
+                path = root / "index.html"
+            current = root
+            for part in path.relative_to(root).parts:
+                current /= part
+                archive.kind(current)
+            if archive.kind(path) != "file" or not path.resolve().is_relative_to(root.resolve()):
+                return self.send_error(404)
+            if path == root / "index.html":
+                marker = b'<meta name="kronos-drive" content="">'
+                page = path.read_bytes()
+                if page.count(marker) != 1:
+                    return self.send_error(503)
+                data = page.replace(marker, marker.replace(b'""', b'"' + self.server.token.encode() + b'"'))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("X-Frame-Options", "DENY")
+                self.end_headers()
+                return io.BytesIO(data)
+        except (ValueError, OSError):
+            return self.send_error(404)
+        return super().send_head()
+
+    def do_POST(self):
+        self.close_connection = True
+        host = f"localhost:{PORT}"
+        if not self.server.drive or self.path != "/api/history":
+            return self.send_error(404)
+        expected = {"Host": host, "Origin": "http://" + host, "Content-Type": "application/octet-stream",
+                    "X-Kronos-Save": self.server.token}
+        if self.client_address[0] != "127.0.0.1" or any(self.headers.get_all(k) != [v] for k, v in expected.items()):
+            return self.send_error(403)
+        lengths = self.headers.get_all("Content-Length", [])
+        if "Transfer-Encoding" in self.headers or len(lengths) != 1 or not re.fullmatch("[0-9]{1,9}", lengths[0]):
+            return self.send_error(400)
+        length = int(lengths[0])
+        if not 0 < length <= archive.MAX_BODY:
+            return self.send_error(413)
+        if not self.server.saving.acquire(timeout=10):
+            return self.send_error(503)
+        try:
+            body = self.rfile.read(length)
+            if len(body) != length:
+                return self.send_error(400)
+            archive.save(self.server.drive, body)
+        except (ValueError, TypeError, RecursionError, OverflowError, zipfile.BadZipFile):
+            return self.send_error(400)
+        except OSError:
+            return self.send_error(503)
+        finally:
+            self.server.saving.release()
+        self.send_response(201)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+def configure(server, drive):
+    server.drive = None
+    if drive:
+        global archive
+        sys.path.insert(0, str(Path(ROOT) / "toolchain" / "compiler"))
+        import kronos_archive as archive
+        work = archive.work_folder(drive).resolve()
+        app = Path(ROOT).resolve()
+        if work.is_relative_to(app) or app.is_relative_to(work):
+            raise ValueError("Keep the app separate from work")
+        server.drive = drive
+        server.token = secrets.token_hex(32)
+        server.saving = threading.Lock()
+
 
 # One thread for each connection (they end with the program). A browser keeps spare connections
 # open without asking for anything, and a server that reads one connection at a time waits on
@@ -27,15 +109,26 @@ socketserver.ThreadingTCPServer.daemon_threads = True
 # Mac and Linux keep a just-closed port reserved for a while, so allow re-using it. Not on Windows,
 # where that would let two copies share the port without noticing.
 socketserver.TCPServer.allow_reuse_address = os.name != 'nt'
-try:
-    server = socketserver.ThreadingTCPServer(('127.0.0.1', PORT), functools.partial(Handler, directory=ROOT))
-except OSError:
-    print(f'\nPort {PORT} is busy. KRONOS may already be running: open http://localhost:{PORT}/ in your browser.\n')
-    sys.exit(1)
-url = f'http://localhost:{PORT}/'
-print(f'\nKRONOS Offline, version dev\nKRONOS is running at {url}\nKeep this window open while you use it. Close it (or press Ctrl+C) to stop.\n')
-threading.Timer(0.5, lambda: webbrowser.open(url)).start()
-try:
-    server.serve_forever()
-except KeyboardInterrupt:
-    pass
+
+def main():
+    try:
+        server = socketserver.ThreadingTCPServer(('127.0.0.1', PORT), functools.partial(Handler, directory=ROOT))
+    except OSError:
+        print(f'\nPort {PORT} is busy. KRONOS may already be running: open http://localhost:{PORT}/ in your browser.\n')
+        sys.exit(1)
+    try:
+        configure(server, os.environ.get("KRONOS_DRIVE"))
+    except (ImportError, OSError, ValueError):
+        server.server_close()
+        sys.exit("Drive saving unavailable. Check the initialized local folder and KRONOS package.")
+    url = f'http://localhost:{PORT}/'
+    print(f'\nKRONOS Offline, version dev\nKRONOS is running at {url}\nKeep this window open while you use it. Close it (or press Ctrl+C) to stop.\n')
+    threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

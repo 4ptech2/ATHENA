@@ -876,7 +876,7 @@
         const answer = await wizard('save', id, [values], 'Building the macro')
         const saved = answer.saved
         window.kronosLastSaved = saved
-        record('Saved the macro', id, [])
+        record('Saved the macro', id, [], { macro: saved.bas })
         download(saved.bas, saved.bas_name, 'text/plain')
         clear(result)
         result.appendChild(el('p', { class: 'details' }, `Saved ${saved.bas_name} to your Downloads folder. Then, in Excel:`))
@@ -1009,12 +1009,15 @@
     const reads = ids.some((id) => applyArgs[id].ok && applyArgs[id].args.some((arg) => arg.reads))
     $('applied').hidden = true
     state.copy = null
+    const target = state.book
+    const source = reads ? state.readBook : null
     try {
-      const answer = await call({ type: 'apply', texts: ids.map((id) => state.views[id].best.spec), data: state.book.bytes.slice(0),
-        name: state.book.name, args, today: TODAY,
-        read: reads ? { data: state.readBook.bytes.slice(0), name: state.readBook.name } : null }, STEP_WORDS.checking)
+      const answer = await call({ type: 'apply', texts: ids.map((id) => state.views[id].best.spec), data: target.bytes.slice(0),
+        name: target.name, args, today: TODAY,
+        read: reads ? { data: source.bytes.slice(0), name: source.name } : null }, STEP_WORDS.checking)
       window.kronosLastApplied = JSON.stringify(answer.json)
-      if (answer.json.ok) record('Made a changed copy of a workbook', ids, [state.book.name].concat(reads ? [state.readBook.name] : []))
+      if (answer.json.ok) record('Made a changed copy of a workbook', ids, [target.name].concat(reads ? [source.name] : []),
+        { original: target.bytes, changed: answer.data, changes: answer.json })
       showApplied(answer.json, answer.data)
     } catch (problem) {
       say('apply-note', problemText(problem))
@@ -1271,11 +1274,37 @@
 
   // ---------- History (D145) ----------
 
-  // record(kind, ids, files): keeps what was done, with the request and the recipe, never a file
-  function record(kind, ids, files) {
+  // Browser History never receives attachments. Only an opted-in local server sets this token.
+  const token = document.querySelector('meta[name="kronos-drive"]').content
+  const driveNotice = 'Local drive saving is on. Run records and both workbook versions stay on this PC.'
+  let pending = 0
+  let failed = false
+  if (token) say('drive-note', driveNotice)
+
+  async function archiveRun(run, extra) {
+    pending++
+    say('drive-note', 'Saving to the local drive…')
+    try {
+      const originalSize = extra.original ? extra.original.byteLength : 0
+      const meta = JSON.stringify({ run, originalSize, changes: extra.changes || null, macro: extra.macro || '' })
+      const body = new Blob([meta + '\n', extra.original || '', extra.changed || ''], { type: 'application/octet-stream' })
+      const response = await fetch('/api/history', {
+        method: 'POST', body, mode: 'same-origin', redirect: 'error', headers: { 'X-Kronos-Save': token }
+      })
+      if (response.status !== 201) failed = true
+    } catch (e) { failed = true }
+    pending--
+    if (!pending) say('drive-note', failed
+      ? 'A drive save could not be confirmed. Keep your downloads and check local storage.'
+      : 'Saved to the local drive. ' + driveNotice)
+  }
+
+  function record(kind, ids, files, extra = {}) {
     const list = [].concat(ids)
-    window.kronosHistory.add({ kind, title: list.map((id) => state.views[id].best.title).join(' + '),
-      request: $('request').value, recipe: list.map((id) => state.views[id].best.spec).join('\n\n'), files })
+    const run = { when: new Date().toISOString(), kind, title: list.map((id) => state.views[id].best.title).join(' + '),
+      request: $('request').value, recipe: list.map((id) => state.views[id].best.spec).join('\n\n'), files }
+    window.kronosHistory.add(run)
+    if (token) archiveRun(run, extra)
   }
 
   async function showHistory() {

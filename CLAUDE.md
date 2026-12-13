@@ -503,6 +503,7 @@ Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):
    memory writing to the drive, S4 the day-one kit; from March, S5 to S8. Needed from Boss in March: the drive
    letter, the graphics card, IT's answers and backup.
    S1 (D170) adds `vclc drive init|check|report ROOT` with private aggregate reports and exclusive file creation.
+   S2 (D171) uses KRONOS_DRIVE for desktop work and optional localhost-only Offline run and workbook archives.
 
 9. **The CV reader** (Boss, 7 Dec 2026; `docs/cv-reader-plan.md`, D149): `python reader/cv_read.py read ...` turns CVs
    into drafts of BlueForce's CV form on Boss's home PC, offline; `score` measures them against known answers. D150
