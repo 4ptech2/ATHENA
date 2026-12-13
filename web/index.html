@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="kronos-drive" content="">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KGC KRONOS Offline</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -31,13 +32,14 @@
 <p class="old-browser" id="old-browser">This browser can't run KRONOS. Open Chrome, Edge or Firefox and type localhost:5181.</p>
 
 <main class="page">
+  <p class="note" id="drive-note" role="status" hidden></p>
 
   <!-- ===================== 1 Ask ===================== -->
   <section id="step-ask" class="stepview" aria-label="Step 1, Ask">
     <section class="card" id="book-card" aria-labelledby="book-title">
       <h1 id="book-title">Your workbook (optional)</h1>
       <p class="lead">Choose an Excel workbook and KRONOS can make a recipe's changes on a copy of it, which you download.
-        Your file stays on this computer: KRONOS never changes it and sends it nowhere.</p>
+        Your original stays unchanged on this computer. With local drive saving on, KRONOS keeps both versions.</p>
       <div class="buttons">
         <button type="button" id="choose-book">Choose a workbook…</button>
         <button type="button" id="remove-book" hidden>Remove the workbook</button>
@@ -144,8 +146,7 @@
   <section class="card" id="history-card" aria-labelledby="history-title">
     <h1 id="history-title">History</h1>
     <p class="details">The macros you saved, the copies you made and the Word files you filled in this browser on this PC,
-      newest first. Only the request and the recipe are kept, never your files. Clearing this browser's data removes the
-      list.</p>
+      newest first. Browser history keeps run details without files. Clearing it leaves local drive records intact.</p>
     <div class="buttons"><button type="button" id="show-history">Show the history</button>
       <button type="button" id="clear-history" hidden>Clear the history</button></div>
     <p class="note" id="history-note" hidden></p>

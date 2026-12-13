@@ -20,6 +20,7 @@ Exit code 0 when the spec is proven and the module saved, 1 otherwise.
 import argparse
 import datetime
 import json
+import os
 import re
 import sys
 import time
@@ -57,6 +58,9 @@ FENCE = re.compile(r"```[ \t]*([A-Za-z0-9_+-]*)[ \t]*")
 
 
 def default_data_folder():
+    if os.environ.get("KRONOS_DRIVE"):
+        from kronos_archive import work_folder
+        return work_folder(os.environ["KRONOS_DRIVE"])
     return Path.home() / "Documents" / "KGC KRONOS"
 
 

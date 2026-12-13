@@ -441,10 +441,22 @@ try/catch, newest first, with "Download the run record", like the runs folder KR
 the browser's data removes them); the practice run (download its module, and a box to paste Excel's result back for
 `vcl_pilot.check`, with the verdict); "Suggest for the corpus" (D70: downloads the candidate file for Boss to send to
 Claude Code; nothing goes into `data/` from the page); and Help.
-On the new PC, from March 2027, History also saves each run into `KRONOS\work\runs` and each workbook change (the
-original, the changed copy, what changed and their SHA-256) into `KRONOS\work\books`, through a narrow save in the
-local server: localhost only, inside `work` only, never overwriting (D91 S2, `docs/kronos-storage-plan.md`). On the
-work PC the browser keeps them as above.
+**Optional local drive history (S2, D171).** On a PC with Python 3.11 or later, initialize a local
+folder outside Git with `vclc drive init ROOT`. Set `KRONOS_DRIVE` to its absolute path before starting the apps.
+KRONOS.exe uses its work folder unless an explicit data folder is supplied. The Windows Offline launcher
+selects the Python server in drive mode. Without that setting, the usual Node, Python and PowerShell
+startup order and browser history stay unchanged.
+
+Look for “Local drive saving is on” before using the page. Wait for confirmation before closing it.
+Every successful History action keeps a private run record in work\runs. A macro save also keeps the BAS.
+A workbook change stores the original, changed copy, change summary and SHA256SUMS under work\books.
+The folder groups changes by a hash of the original name. Only the target workbook is archived.
+A read-only input and a Word template remain outside the archive. Clearing browser history leaves drive records intact.
+
+The server accepts saves only from its own localhost page and never offers a download of archived records.
+One request may carry up to 128 MiB including both workbooks, with up to 4 MiB of metadata.
+If a save fails, keep the download and check local storage. An interrupted write may leave an incomplete
+record. Retrying creates a separate record. No automatic cleanup runs.
 
 **Never**, in any phase: run VBA, open Excel, change a file in place, or call the internet; the page loads only from
 localhost. No change to KRONOS.exe, the Codex adapter or KRONOS.exe's release; no password page; no real KGC data in the
