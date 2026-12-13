@@ -323,6 +323,28 @@ class DocSplit(unittest.TestCase):
         self.assertEqual(group["dropped"], [])
         self.assertEqual(self.groups([]), {"documents": [], "dropped": []})
 
+    def test_recorded_kind_fills_only_a_one_page_other(self):
+        unsure, card, empty = document("Unclassified fragment"), document(ID_CARD), document("", source="ocr")
+        one = doc_split.propose([unsure], "scan.jpeg", "Bank")["documents"][0]
+        self.assertEqual((one["kind"], one["confidence"]), ("bank", "medium"))
+        self.assertIn("recorded-kind", one["reasons"])
+        cert = doc_split.propose([unsure], "scan.jpeg", "Certificate")["documents"][0]
+        self.assertEqual((cert["kind"], cert["subtype"]), ("certificate", "other"))
+        photo = doc_split.propose([empty], "face.jpeg", "Photo")
+        self.assertEqual(self.summary(photo), [("photo", [1])])
+        # "Other" and unknown kinds are no hint; neither is a recorded kind on a file of several pages.
+        for recorded in ("Other", "Spaceship", None):
+            self.assertEqual(doc_split.propose([unsure], "scan.jpeg", recorded)["documents"][0]["kind"], "other")
+        many = doc_split.propose([unsure, card], "bundle.pdf", "Bank")
+        self.assertEqual(self.summary(many), [("other", [1]), ("aadhaar", [2])])
+        self.assertNotIn("recorded-kind", str(many))
+        # What the page itself proves stands; the row says the record disagrees.
+        sure = doc_split.propose([card], "card.jpeg", "PAN")["documents"][0]
+        self.assertEqual((sure["kind"], sure["confidence"]), ("aadhaar", "high"))
+        self.assertIn("recorded-kind-differs", sure["reasons"])
+        agrees = doc_split.propose([card], "card.jpeg", "Aadhaar")["documents"][0]
+        self.assertNotIn("recorded-kind-differs", agrees["reasons"])
+
     def test_certificates_need_continuation_evidence(self):
         pages = [document(text) for text in ("WPQ Certificate No. WX-101", "Page 2 of 2",
                                              "WPQ Certificate No. WX-102", "WPQ Certificate No. WX-102",
@@ -1413,6 +1435,34 @@ class DocsPlan(unittest.TestCase):
             cells = str([row for sheet in book for row in sheet.values])
             for hidden in ("2345 6789 0124", "0124", "ABCDE1234F", "K1234567", "887766554433", "998877665544"):
                 self.assertNotIn(hidden, cells)
+
+    def test_recorded_kinds_reach_the_sheet(self):
+        import openpyxl
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            file = root / "fragment.pdf"
+            file.write_bytes(text_pdf(["Loose fragment", "Invented text layer for this page of the fictional test packet only."]))
+            manifest, kinds = root / "manifest.json", root / "kinds.json"
+            manifest.write_text(json.dumps({"r-1098765": [str(file)]}))
+            kinds.write_text(json.dumps({str(file): "UAN / PF"}))
+            args = ["docs-plan", "--manifest", str(manifest), "--kinds", str(kinds), "--cache", str(root / "cache"),
+                    "--out", str(root / "review")]
+            with patch.object(cv_read, "engines", return_value=(None, "eng", False)):
+                self.assertEqual(cv_read.main(args), 0)
+            workbook, = (root / "review").glob("*.xlsx")
+            book = openpyxl.load_workbook(workbook)
+            self.addCleanup(book.close)
+            row = list(book["Documents"].values)[1]
+            self.assertEqual((row[4], row[6]), ("uan_pf", "Medium"))
+            self.assertIn("recorded-kind", row[7])
+            sources = json.loads(workbook.with_suffix(".sources.json").read_text(encoding="utf-8"))["sources"]
+            self.assertEqual(sources["Source 1"]["documents"][0]["kind"], "uan_pf")
+            kinds.write_text(json.dumps({str(file): 3}))
+            with patch.object(cv_read, "engines", return_value=(None, "eng", False)), \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cv_read.main(args)
 
 
 def multi_pdf(*pages_lines):

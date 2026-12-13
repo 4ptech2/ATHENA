@@ -22,7 +22,9 @@ def display(value):
     return "".join(ch for ch in value if ch.isprintable()).strip()
 
 
-def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, cache):
+def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, cache, kinds=None):
+    """`kinds`: the kind BlueForce recorded for each file, by its manifest path (D167); optional."""
+    kinds = kinds or {}
     out.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
     target = out / f"docs-review-{dt.date.today().isoformat()}.xlsx"
@@ -63,7 +65,7 @@ def write_review(manifest, names, manifest_paths, cached_text, exe, lang, out, c
             except (cv_text.ReadError, OSError):
                 counts["Unreadable sources"] += 1
                 continue
-            plan = doc_split.propose(rows, path)
+            plan = doc_split.propose(rows, path, kinds.get(file) or kinds.get(str(path)))
             sources[source.split(" - ", 1)[0]] = {
                 "path": str(path), "size": path.stat().st_size, "sha256": digest,
                 "worker": worker, "bfId": bf_id, "name": name, "pageCount": len(rows),

@@ -27,6 +27,12 @@ def _filename_hint(source):
     return hints.pop() if len(hints) == 1 else None
 
 
+# The kinds BlueForce recorded for a file when it was received (docs.json), as splitter kinds (D167). "Other" is no hint.
+RECORDED = {"Aadhaar": "aadhaar", "PAN": "pan", "Passport": "passport", "Driving licence": "driving_licence",
+            "Voter / ration card": "voter_id", "Certificate": "certificate", "Bank": "bank", "ESIC": "esic",
+            "UAN / PF": "uan_pf", "Photo": "photo", "Welding photo": "photo", "CV": "cv"}
+
+
 def _page(page):
     text = cv_text.mask(page["text"])
     label = page.get("label") or cv_text.page_label(text, page.get("facts", []))
@@ -68,11 +74,13 @@ def _cert_continuation(page, doc, numbers):
     return None
 
 
-def propose(pages, source):
+def propose(pages, source, recorded=None):
     """Return documents and dropped blank pages, numbered from one. No source text or identifiers are returned.
 
     Each document has kind, pages, confidence and reasons. Certificates also have a subtype. An ambiguous page
     is 'other' for review. A filename hint on a standalone image or Word document never changes its classification.
+    `recorded` is the kind BlueForce recorded for the file (D167): a one-page file the labels leave 'other' takes it,
+    at medium so a person still looks; when the labels found another kind, they stand and the row says so.
     """
     items = [_page(page) for page in pages]
     anchors = [p["kind"] for p in items]
@@ -117,6 +125,15 @@ def propose(pages, source):
         hint = _filename_hint(source)
         if hint:
             documents[0]["filename_hint"] = hint
+        kind = RECORDED.get(recorded)
+        only = documents[0]
+        if kind and only["kind"] == "other":
+            only.update(kind=kind, confidence="medium")
+            only["reasons"].append("recorded-kind")
+            if kind == "certificate":
+                only["subtype"] = "other"
+        elif kind and only["kind"] != kind:
+            only["reasons"].append("recorded-kind-differs")
     assigned = dropped + [n for document in documents for n in document["pages"]]
     assert sorted(assigned) == list(range(1, len(items) + 1)), "Every page must be assigned exactly once."
     return {"documents": documents, "dropped": dropped}
