@@ -635,6 +635,11 @@ def main(argv=None):
                    help="RapidOCR beside Tesseract: when installed (auto), required (on) or never (off)")
     r.add_argument("--first", choices=("tesseract", "rapid"), default="tesseract",
                    help="the engine whose draft stands; the other fills what it left empty")
+    apply = sub.add_parser("docs-apply", help="file reviewed sources in worker folders")
+    apply.add_argument("workbook")
+    apply.add_argument("--out", required=True, help="worker output directory")
+    apply.add_argument("--left", help="JSON list of worker keys marked Left")
+    apply.add_argument("--accept-high", action="store_true", help="also accept untouched High rows")
     plan = sub.add_parser("docs-plan", help="write a document review workbook from all manifest pages")
     plan.add_argument("--manifest", required=True)
     plan.add_argument("--out", required=True)
@@ -663,6 +668,9 @@ def main(argv=None):
     g.add_argument("--key", required=True)
     g.add_argument("--split", required=True)
     args = parser.parse_args(argv)
+    if args.command == "docs-apply":
+        from doc_files import apply_review
+        return apply_review(Path(args.workbook), Path(args.out), args.accept_high, args.left)
     if args.command == "docs-plan":
         from doc_review import write_review
         out, cache = outside_repo(args.out), outside_repo(args.cache)
