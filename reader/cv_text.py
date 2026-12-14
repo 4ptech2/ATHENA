@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -283,9 +284,16 @@ def page_kind(text, facts):
 
 # ---- Tesseract -------------------------------------------------------------------------------------------------------
 
+def own_tesseract():
+    """ATHENA's own Tesseract when this Python is the private runtime's (KB-1, D180): athena\\python beside
+    athena\\tesseract and athena\\MANIFEST.json. None for any other Python."""
+    home = Path(sys.executable).resolve().parent.parent
+    return str(home / "tesseract" / "tesseract.exe") if (home / "MANIFEST.json").is_file() else None
+
+
 def find_tesseract():
-    """The tesseract program, or None."""
-    candidates = [os.environ.get("TESSERACT_EXE"), shutil.which("tesseract"),
+    """The tesseract program, or None: TESSERACT_EXE, then the private runtime's own, then this computer's."""
+    candidates = [os.environ.get("TESSERACT_EXE"), own_tesseract(), shutil.which("tesseract"),
                   r"C:\Program Files\Tesseract-OCR\tesseract.exe"]
     local = os.environ.get("LOCALAPPDATA")
     if local:
