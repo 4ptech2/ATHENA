@@ -9,13 +9,12 @@ Code session on the web** that does the work. The same file is in the repo as `d
 
 ### Before the session (once)
 
-1. On github.com, signed in as **4ptech1**: click **+** (top right) → **New repository**.
-   - Name: `KGC-ATHENA-private`. Choose **Private**. Leave README, .gitignore and licence **unticked**. Click **Create repository**.
-   - Expected: an empty page that says "Quick setup".
-2. Tell Claude on this PC: **"the private repo is made"**. Claude pushes ATHENA's `main` there, and nothing else.
+1. Done: Boss made the repo **https://github.com/4ptech2/ATHENA** and chose to make it **public** (14 Dec 2026). Anyone can read
+   everything in it, so it holds ATHENA's code and invented data only, as the old public repo did.
+2. Claude on this PC pushes ATHENA's `main` there, and nothing else.
    - Expected: Claude answers with the commit it pushed.
-3. On claude.ai/code: choose the repo **4ptech1/KGC-ATHENA-private**. If it is not listed, click to give the Claude GitHub app
-   access, and add that one repo.
+3. On claude.ai/code: choose the repo **4ptech2/ATHENA**. If it is not listed, click to give the Claude GitHub app access, and add
+   that one repo.
    - Keep the environment's network on the default ("Trusted"), so it can install the pinned Python packages.
 4. Paste this one line as the first message:
 
@@ -23,9 +22,9 @@ Code session on the web** that does the work. The same file is in the repo as `d
 
 ### After the session
 
-5. When it says it is done, tell Claude on this PC: **"the away session is done"**. Claude fetches its `claude/` branches from the
-   private repo, reviews them, runs every check on this PC, and merges them locally, as usual.
-6. The private repo stays private. Delete it on github.com only when you choose to.
+5. When it says it is done, tell Claude on this PC: **"the away session is done"**. Claude fetches its `claude/` branches from
+   4ptech2/ATHENA, reviews them, runs every check on this PC, and merges them locally, as usual.
+6. The repo stays as it is. Claude on this PC does not push anything else there without your word.
 
 ---
 
@@ -41,6 +40,8 @@ Code session on the web** that does the work. The same file is in the repo as `d
 
 ### B2. Rules (all of them, every time)
 
+- **This repo is public.** Every commit and branch you push can be read by anyone at once, and cannot be taken back. Nothing
+  private goes into it: no real names, numbers, documents, paths of real files, passwords or keys.
 - **Git.**
   - Work on the branches named below, each started from the previous branch's tip, and push only those `claude/` branches.
   - **Never push to `main`. Never open a pull request.** If the tool offers one, decline it. Never merge, rebase or force-push `main`.
@@ -93,14 +94,15 @@ Code session on the web** that does the work. The same file is in the repo as `d
   - The Digitize page calls `http://127.0.0.1:5185` straight from the browser.
 - **BlueForce's network app** (in the BlueForce repo) is Electron **22.3.27 (Node 16)**. It is the version planned for other PCs and for
   the office server.
-  - The office server runs **Windows Server 2008 R2**. The plan also lists **32-bit Windows 7** clients.
+  - The office server runs an **older Windows Server** that Python 3.11 does not support, and the plan also lists some **32-bit
+    Windows 7** clients. Write the server's exact version in no file: this repo is public.
   - Updates are planned as UP-2 to UP-4:
     - UP-2: a locked update zip with a manifest of SHA-256 hashes.
     - UP-3: the server installs it, swapping `app` and `app-previous` with a health check and rollback.
     - UP-4: PCs download the new client from the server into `%LOCALAPPDATA%\BlueForce\app-new`, check hashes, swap, restart, and
       roll back if the new version has not started within 60 s.
 - **A known clash for you to design around:** the private runtime is 64-bit Python 3.11, and Python 3.11 needs **64-bit Windows 8.1 or
-  later**. It cannot run on Server 2008 R2 or on 32-bit Windows 7.
+  later**. It cannot run on the office server or on 32-bit Windows 7.
 
 ### B4. The work, in order
 
@@ -292,7 +294,7 @@ few lines.
     - rollback;
     - and that ATHENA's data folder is never touched.
   - **The Windows-version clash (must be answered):** the runtime needs 64-bit Windows 8.1 or later. It cannot run on the office
-    server (Server 2008 R2) or on 32-bit Windows 7 clients. Lay out the choices for Boss with a recommendation:
+    server (an older Windows Server) or on 32-bit Windows 7 clients. Lay out the choices for Boss with a recommendation:
     - ATHENA's abilities only on 64-bit Windows 10 or later PCs, and BlueForce elsewhere works on without them;
     - or move the server to a newer Windows first (already a recorded risk in the master plan);
     - or another way you find.
