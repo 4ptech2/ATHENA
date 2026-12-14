@@ -536,6 +536,10 @@ Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):
    `MANIFEST.json`; RapidOCR left out), and `packaging/check_component.py` runs the reader tests, the service and the engine from
    it with this PC's Python and Tesseract hidden. Next: KB-2 one start with a fresh key, KB-3 the macro maker, KB-4 worker
    documents (DS-6), KB-5 the package, KB-6 a clean computer, KB-7 updates. The document split stays first priority.
+   An away session (Claude Code on the web, on a private copy of this repo; Boss, 14 Dec 2026) works from
+   `docs/away-session-2026-12-14.md`: W1 the filer's guard for `athena\` (D181), W2 KB-2's ATHENA side (D182), W3 Help and
+   "Suggest for the corpus" for the macro maker (D183), W4 the KB-5 to KB-7 designs (D184), each on its own `claude/` branch,
+   merged here after review. Next free decision number on this PC: D185.
 
 Update this section at the end of every session, and keep `docs/kgc-athena-context.md` (the
 context file Boss gives to other Claude chats) in step with it: edit its sections 1 to 12 by hand,
