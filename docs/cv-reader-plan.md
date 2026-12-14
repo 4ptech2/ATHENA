@@ -247,3 +247,20 @@ An absent name stays blank. Repeated paths within a worker count once. Source nu
 A safe basename follows the number when available. Identifier-like metadata is withheld.
 Documents shows provisional confidence and empty correction columns. Pages includes dropped blanks.
 Summary gives counts, including unreadable sources. An unreadable source gives exit status 1.
+
+### Measuring the split (DS-5, D168)
+
+Once Boss has corrected the review sheet (filled Your kind, Your pages or Skip), measure how right KRONOS was:
+
+```
+python reader/cv_read.py split REVIEW_DIR/docs-review-YYYY-MM-DD.sources.json --out HALVES.json
+python reader/cv_read.py docs-score REVIEW_DIR/docs-review-YYYY-MM-DD.xlsx --split HALVES.json --out SCORE_DIR
+```
+
+`split` may reuse the CV reader's halves file: a worker keeps the half they already have, and a new worker is held out.
+`docs-score` reads only the workbook and its sources file, never the documents, and prints counts (also saved as
+`docs-score-YYYY-MM-DD.txt` in SCORE_DIR, never overwritten). The held-out half is the result: pages right for CV, ID
+(target 98%), Certificates (95%), Bank (98%) and Other, documents right by High, Medium and Low, and BlueForce's recorded
+kinds (D167). Only the tune half lists the wrong pages and their reasons, so rules are changed on it alone. A row the
+person did not touch is never counted right, and a source with a row that needs fixing is not measured (docs-apply names
+the row). Certificate subtypes are not measured: Your kind has none.
