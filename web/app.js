@@ -948,6 +948,7 @@
           practice.addEventListener('click', () => download(saved.practice, saved.practice_name, 'text/plain'))
           result.appendChild(el('div', { class: 'buttons' }, practice))
           result.appendChild(el('ul', { class: 'steps-list' }, saved.practice_steps.map((s) => el('li', {}, s))))
+          practicePanel(result, id)
         } else if (saved.practice_note) {
           result.appendChild(el('p', { class: 'details muted' }, `No practice run: ${saved.practice_note}.`))
         }
@@ -959,6 +960,40 @@
     card.appendChild(note)
     card.appendChild(result)
     return card
+  }
+
+  // The practice run's check (D177): what Excel wrote on the sheet ForgePilot, pasted back and checked against the
+  // practice tests, as KRONOS.exe's Check a practice run does. Advice only: nothing in the recipe changes.
+  function practicePanel(into, id) {
+    const pasted = el('textarea', { class: 'box reply', rows: '6', spellcheck: 'false', id: `practice-paste-${id}` })
+    const note = `practice-note-${id}`
+    const verdict = el('div', { id: `practice-${id}` })
+    const check = el('button', { type: 'button', class: 'check-practice' }, 'Check the practice run')
+    check.addEventListener('click', async () => {
+      say(note, '')
+      clear(verdict)
+      if (!pasted.value.trim()) {
+        say(note, 'Paste column A of the sheet ForgePilot first.')
+        pasted.focus()
+        return
+      }
+      try {
+        const result = (await wizard('practice', id, [pasted.value], 'Checking the practice run')).result
+        verdict.appendChild(el('p', { class: `practice-verdict ${result.agrees ? 'yes' : 'no'}` }, result.words))
+        if (result.details.length) verdict.appendChild(el('ul', { class: 'plain-list' }, result.details.map((d) => el('li', {}, d))))
+      } catch (problem) {
+        say(note, problemText(problem))
+      }
+    })
+    into.appendChild(el('h2', {}, 'Check a practice run'))
+    into.appendChild(el('p', { class: 'details' }, 'After step 4, paste what Excel wrote in column A of the sheet ' +
+      'ForgePilot here. KRONOS checks it against its practice tests in this browser: nothing is sent anywhere, and the ' +
+      'recipe does not change.'))
+    into.appendChild(el('label', { class: 'label', for: pasted.id }, 'Column A of the sheet ForgePilot'))
+    into.appendChild(pasted)
+    into.appendChild(el('div', { class: 'buttons' }, check))
+    into.appendChild(el('p', { class: 'note', id: note, hidden: 'hidden' }))
+    into.appendChild(verdict)
   }
 
   // ---------- making the changes on a copy of the workbook ----------

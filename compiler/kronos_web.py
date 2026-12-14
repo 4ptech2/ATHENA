@@ -181,6 +181,8 @@ def wizard_call(action, id, args_json, step=None):
             return canonical({"ok": True, "text": w.meaning_message(id)})
         if action == "meaning":
             return canonical({"ok": True, "view": w.meaning(id, args[0])})
+        if action == "practice":   # the practice-run check (D177)
+            return canonical({"ok": True, "result": w.check_practice(id, args[0] if args else "")})
         if action == "save":
             return canonical({"ok": True, "saved": w.save(id, args[0] if args else {})})
         if action == "view":

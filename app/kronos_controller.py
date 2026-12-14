@@ -504,20 +504,11 @@ class Controller:
         if self.checking:
             raise ValueError("wait for the meaning check to finish")
         if not text.strip():
-            return False, "Paste column A of the sheet ForgePilot first.", ""
+            return False, engine.PRACTICE_EMPTY, ""
         problems = self.run.check_practice(text)
-        tests = sum(1 for line in text.splitlines() if line.strip().startswith("TEST "))
-        if not problems:
-            result = (True, f"Excel gave the same answers as KRONOS's practice tests: {tests} test{'' if tests == 1 else 's'}"
-                            ", with the same results, cell values and colours. The macro is ready to try on a copy of "
-                            "your workbook.", "")
-        elif any(p.startswith(("no DATE line", "no END line")) for p in problems):
-            result = (False, "That isn't a whole practice run. On the sheet ForgePilot click the A column header, "
-                             "press Ctrl+C, and paste everything here again.", "\n".join(problems[:20]))
-        else:
-            result = (False, f"Excel did something different from KRONOS's tests ({len(problems)} "
-                             f"difference{'' if len(problems) == 1 else 's'}). Don't use this macro on real data yet: "
-                             "open History and send this run's report to Claude Code.", "\n".join(problems[:20]))
+        ok, words, first = engine.practice_verdict(problems, text,
+                                                   "open History and send this run's report to Claude Code.")
+        result = (ok, words, "\n".join(first))
         self.practice_result = result
         return result
 
