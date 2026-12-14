@@ -1,20 +1,20 @@
-"""KRONOS Offline (D86, docs/kronos-offline.md): KRONOS in the browser, with nothing installed.
+"""ATHENA Offline (D86, docs/athena-offline.md): ATHENA in the browser, with nothing installed.
 
 Always on: the launcher and the servers keep the recipe's rules (CRLF, the PowerShell fixes, port 5181, localhost
 only), the downloads are pinned, the toolchain manifest covers everything the browser's Python needs, the version
-list is in order, the page uses only what Chrome 109 and Firefox 115 have, and compiler/kronos_web.py answers.
+list is in order, the page uses only what Chrome 109 and Firefox 115 have, and compiler/athena_web.py answers.
 
 Needing the downloads (Pyodide, the lark wheel, Inter): the zip is built and checked; under Pyodide in Node.js,
-kronos_web.check gives exactly normal Python's text for the 12 specs and the examples; the built zip's servers serve
+athena_web.check gives exactly normal Python's text for the 12 specs and the examples; the built zip's servers serve
 it, also while a connection that asks for nothing is open; and with Playwright, with every request outside localhost
 blocked, the page proves the example, shows the problems of a broken recipe and cancels, through each server and
 through a stand-in that answers one request at a time as the PowerShell server does. Without the network, Node.js or
-Playwright these skip; with KRONOS_OFFLINE_REQUIRED=1 (CI's build-offline.yml) they fail instead.
+Playwright these skip; with ATHENA_OFFLINE_REQUIRED=1 (CI's build-offline.yml) they fail instead.
 
-    KRONOS_OFFLINE_BUILD=<folder>     use a copy build_offline.py already built there (with build-info.json)
-    KRONOS_OFFLINE_BROWSER=firefox    the page test's browser (default chromium)
-    KRONOS_OFFLINE_BROWSER_PATH=<exe> a browser already on this computer, instead of Playwright's own
-    KRONOS_OFFLINE_SHOTS=<folder>     save screenshots of the page there
+    ATHENA_OFFLINE_BUILD=<folder>     use a copy build_offline.py already built there (with build-info.json)
+    ATHENA_OFFLINE_BROWSER=firefox    the page test's browser (default chromium)
+    ATHENA_OFFLINE_BROWSER_PATH=<exe> a browser already on this computer, instead of Playwright's own
+    ATHENA_OFFLINE_SHOTS=<folder>     save screenshots of the page there
 """
 import datetime as dt
 import http.server
@@ -40,15 +40,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "packaging"))
 import build_offline as B  # noqa: E402
-import kronos_finder  # noqa: E402
-import kronos_web  # noqa: E402
+import athena_finder  # noqa: E402
+import athena_web  # noqa: E402
 try:
     import openpyxl  # noqa: E402
 except ImportError:   # CI installs requirements.txt
     openpyxl = None
-from kronos_engine import bas_text, module_name, prove  # noqa: E402
+from athena_engine import bas_text, module_name, prove  # noqa: E402
 
-REQUIRED = os.environ.get("KRONOS_OFFLINE_REQUIRED") == "1"
+REQUIRED = os.environ.get("ATHENA_OFFLINE_REQUIRED") == "1"
 TODAY = "2026-11-14"
 PORT = 5181
 URL = f"http://localhost:{PORT}/"
@@ -76,14 +76,14 @@ CASES = {p.name: p for p in [*sorted((ROOT / "specs").glob("*.vcl")), *sorted((R
 
 
 def need(reason):
-    """Skip here, fail in CI (KRONOS_OFFLINE_REQUIRED=1), as KRONOS_LIVE_CLAUDE does for the Claude Code tests."""
+    """Skip here, fail in CI (ATHENA_OFFLINE_REQUIRED=1), as ATHENA_LIVE_CLAUDE does for the Claude Code tests."""
     if REQUIRED:
-        raise AssertionError(f"KRONOS_OFFLINE_REQUIRED=1, but {reason}")
+        raise AssertionError(f"ATHENA_OFFLINE_REQUIRED=1, but {reason}")
     raise unittest.SkipTest(reason)
 
 
 def orders_workbook(rows=24, filtered=False):
-    """A synthetic orders workbook with a few styles, as bytes: what the upload tests give KRONOS."""
+    """A synthetic orders workbook with a few styles, as bytes: what the upload tests give ATHENA."""
     import datetime
     import io
     from openpyxl.styles import Font
@@ -97,7 +97,7 @@ def orders_workbook(rows=24, filtered=False):
     ws["C5"].font = Font(bold=True)
     ws.column_dimensions["C"].width = 33
     wb.create_sheet("Notes")["A1"] = "keep me"
-    if filtered:   # Excel would adjust the filter when rows go; KRONOS says so (merged cells refuse a row op, D113, D119)
+    if filtered:   # Excel would adjust the filter when rows go; ATHENA says so (merged cells refuse a row op, D113, D119)
         ws.auto_filter.ref = "A1:D25"
     out = io.BytesIO()
     wb.save(out)
@@ -147,14 +147,14 @@ def tearDownModule():
 
 
 def built():
-    """(folder, build-info): KRONOS_OFFLINE_BUILD's copy, or one built now into a temporary folder."""
+    """(folder, build-info): ATHENA_OFFLINE_BUILD's copy, or one built now into a temporary folder."""
     if "info" not in _BUILT:
-        given = os.environ.get("KRONOS_OFFLINE_BUILD")
+        given = os.environ.get("ATHENA_OFFLINE_BUILD")
         if given:
             folder = Path(given).resolve()
             info = json.loads((folder / "build-info.json").read_text(encoding="utf-8"))
         else:
-            folder = temp("kronos offline ")
+            folder = temp("athena offline ")
             try:
                 info = B.build(folder, B.DEFAULT_CACHE, say=lambda text: None)
             except B.Unreachable as exc:
@@ -170,7 +170,7 @@ def unpacked():
     """A fresh folder with the built zip unpacked in it, as Boss's Extract All makes."""
     if "fresh" not in _BUILT:
         folder, info = built()
-        fresh = temp("kronos fresh ")
+        fresh = temp("athena fresh ")
         with zipfile.ZipFile(folder / info["zip"]) as archive:
             archive.extractall(fresh)
         _BUILT["fresh"] = fresh / B.FOLDER
@@ -207,7 +207,7 @@ class Launcher(unittest.TestCase):
         order = [text.index(words) for words in ('node "server\\serve.mjs"', 'py -3 "server\\serve.py"',
                                                   'python "server\\serve.py"', "powershell -NoProfile")]
         self.assertEqual(order, sorted(order))
-        self.assertIn("title KRONOS", text)
+        self.assertIn("title ATHENA", text)
         self.assertIn('pushd "%~dp0"', text)
         self.assertTrue(text.rstrip().endswith("pause"))
 
@@ -241,7 +241,7 @@ class Servers(unittest.TestCase):
             self.assertIn(exe, text)
         self.assertNotRegex(text, r'Start-Process\s+"http')   # never a bare Start-Process on the address
         self.assertIn("Open Chrome, Edge or Firefox and type:  localhost:$port", text)
-        self.assertIn("I can't find the KRONOS app here", text)
+        self.assertIn("I can't find the ATHENA app here", text)
 
     def test_each_server_sends_wasm_as_application_wasm(self):   # Pyodide's .wasm needs it
         for name in B.SERVERS:
@@ -313,18 +313,18 @@ class Pins(unittest.TestCase):
 
 
 class Toolchain(unittest.TestCase):
-    def test_the_manifest_holds_every_module_kronos_web_imports(self):
-        code = ("import sys; from pathlib import Path; sys.path.insert(0, 'compiler'); import kronos_web; "
+    def test_the_manifest_holds_every_module_athena_web_imports(self):
+        code = ("import sys; from pathlib import Path; sys.path.insert(0, 'compiler'); import athena_web; "
                 "root = Path('.').resolve(); print('\\n'.join(sorted(Path(m.__file__).resolve().relative_to(root)"
                 ".as_posix() for m in list(sys.modules.values()) if getattr(m, '__file__', None) and "
                 "root in Path(m.__file__).resolve().parents)))")
         loaded = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
         files = set(B.toolchain_files())
-        self.assertIn("compiler/kronos_web.py", files)
+        self.assertIn("compiler/athena_web.py", files)
         for name in loaded.stdout.split():
             self.assertIn(name, files)
 
-    def test_the_manifest_holds_every_compiler_module_and_every_file_kronos_exe_bundles(self):
+    def test_the_manifest_holds_every_compiler_module_and_every_file_athena_exe_bundles(self):
         files = B.toolchain_files()
         self.assertEqual(files, sorted(set(files)))
         for path in (ROOT / "compiler").glob("*.py"):
@@ -357,11 +357,11 @@ class Toolchain(unittest.TestCase):
 class Workflow(unittest.TestCase):
     def test_ci_builds_checks_and_releases_only_by_hand_from_main(self):
         text = (ROOT / ".github" / "workflows" / "build-offline.yml").read_text(encoding="utf-8")
-        for words in ("KRONOS_OFFLINE_REQUIRED: \"1\"", "python packaging/build_offline.py", "--require-hashes",
+        for words in ("ATHENA_OFFLINE_REQUIRED: \"1\"", "python packaging/build_offline.py", "--require-hashes",
                       "runs-on: ubuntu-22.04", "runs-on: windows-latest", "packaging/offline_test/chromium109.txt",
                       "packaging/offline_test/firefox115.txt", "tests.test_offline.InTheBrowser", "shell: powershell",
-                      '"Start KRONOS (Windows).bat"', "gh release create \"kronos-offline-v${VERSION}\"",
-                      "--latest=false",   # the Latest badge stays on KRONOS.exe's release
+                      '"Start ATHENA (Windows).bat"', "gh release create \"athena-offline-v${VERSION}\"",
+                      "--latest=false",   # the Latest badge stays on ATHENA.exe's release
                       "github.ref == 'refs/heads/main'", "needs: [build, old-browsers, powershell]"):
             self.assertIn(words, text)
         self.assertEqual(text.count("contents: write"), 1)   # only the release job writes
@@ -392,12 +392,12 @@ class Page(unittest.TestCase):
         # server would then wait for them forever, D86)
         self.assertIn("importScripts('pyodide/pyodide.js', 'pyodide/pyodide.asm.js')", sources["worker.js"])
         self.assertEqual(sources["index.html"].count(B.PAGE_MARK), 1)
-        # the "this browser can't run KRONOS" line is hidden at once where KRONOS can run, and stays in Internet Explorer
+        # the "this browser can't run ATHENA" line is hidden at once where ATHENA can run, and stays in Internet Explorer
         head = sources["index.html"].split("</head>")[0]
         self.assertIn("if (window.WebAssembly && window.fetch && window.Worker) { document.documentElement.className = "
                       "'can-run'; }", head)
         self.assertIn(".can-run .old-browser { display: none; }", css)
-        self.assertIn('id="old-browser">This browser can\'t run KRONOS. Open Chrome, Edge or Firefox and type '
+        self.assertIn('id="old-browser">This browser can\'t run ATHENA. Open Chrome, Edge or Firefox and type '
                       "localhost:5181.</p>", sources["index.html"])
 
     def test_the_look_is_blueforces(self):
@@ -409,45 +409,45 @@ class Page(unittest.TestCase):
 
 class Bridge(unittest.TestCase):
     def test_a_proven_recipe(self):
-        data = kronos_web.result(EXAMPLE, TODAY)
+        data = athena_web.result(EXAMPLE, TODAY)
         proof = prove(EXAMPLE, __import__("datetime").date(2026, 11, 14))
         self.assertEqual((data["reply"], data["proven"], data["kind"], data["name"]),
                          ("spec", True, "TASK", "RemoveCancelledAndSortByDate"))
         self.assertEqual(data["words"], "it passed every check and 3 of 3 practice tests")
         self.assertEqual([t["passed"] for t in data["tests"]], [True, True, True])
         self.assertEqual(data["bas"], bas_text(module_name(proof.name), proof.module))
-        self.assertTrue(data["bas"].startswith('Attribute VB_Name = "modKronosRemoveCancelledAndSort"\r\n'))
+        self.assertTrue(data["bas"].startswith('Attribute VB_Name = "modAthenaRemoveCancelledAndSort"\r\n'))
         self.assertEqual(data["problems"], [])
 
     def test_a_broken_recipe_and_a_failing_test(self):
-        data = kronos_web.result(BROKEN, TODAY)
+        data = athena_web.result(BROKEN, TODAY)
         self.assertFalse(data["proven"])
         self.assertEqual(data["words"], "the recipe broke 2 rules of the checker")
         self.assertEqual(sorted(f["code"] for f in data["findings"] if f["severity"] == "error"), ["V015", "V324"])
         self.assertIn("spec.vcl:6: error: unknown key GOLA [V015]", data["problems"])
         self.assertEqual(data["bas"], "")
-        data = kronos_web.result(FAILING, TODAY)
+        data = athena_web.result(FAILING, TODAY)
         self.assertEqual(data["words"], "2 of 3 practice tests passed")
         self.assertTrue(any(line.startswith("FAIL test   spec.vcl  (2/3 tests)") for line in data["problems"]))
 
     def test_a_question_and_a_reply_with_no_recipe(self):
-        data = kronos_web.result("# QUESTION: Which sheet holds the orders?")
+        data = athena_web.result("# QUESTION: Which sheet holds the orders?")
         self.assertEqual((data["reply"], data["question"]), ("question", "Which sheet holds the orders?"))
-        data = kronos_web.result("Sure! I can help with that.")
+        data = athena_web.result("Sure! I can help with that.")
         self.assertEqual((data["reply"], data["words"]), ("none", "the reply had no recipe in it"))
         self.assertEqual(data["problems"], ["the reply has no vcl code block: reply with exactly one code block tagged "
                                             "vcl (rule 1) [K003]"])
 
     def test_the_whole_reply_of_an_ai_works_too(self):
-        self.assertEqual(kronos_web.check("Here it is.\n\n```vcl\n" + EXAMPLE + "```\n", TODAY),
-                         kronos_web.check(EXAMPLE, TODAY))
+        self.assertEqual(athena_web.check("Here it is.\n\n```vcl\n" + EXAMPLE + "```\n", TODAY),
+                         athena_web.check(EXAMPLE, TODAY))
 
     def test_the_answer_is_one_canonical_text_and_the_steps_are_heard(self):
         steps = []
-        text = kronos_web.check(EXAMPLE, TODAY, steps.append)
+        text = athena_web.check(EXAMPLE, TODAY, steps.append)
         self.assertEqual(steps, ["checking", "testing", "building"])
-        self.assertEqual(text, kronos_web.canonical(json.loads(text)))
-        self.assertEqual(text, kronos_web.check(EXAMPLE, TODAY))
+        self.assertEqual(text, athena_web.canonical(json.loads(text)))
+        self.assertEqual(text, athena_web.check(EXAMPLE, TODAY))
 
 
 # ---------- needing the downloads ----------
@@ -455,17 +455,17 @@ class Bridge(unittest.TestCase):
 class Build(unittest.TestCase):
     def test_the_zip_has_its_name_and_only_what_belongs(self):
         folder, info = built()
-        self.assertEqual(info["zip"], f"KRONOS-Offline-v{info['version']}-{info['date']}.zip")
+        self.assertEqual(info["zip"], f"ATHENA-Offline-v{info['version']}-{info['date']}.zip")
         self.assertEqual(info["version"], B.latest_version())
         with zipfile.ZipFile(folder / info["zip"]) as archive:
             names = archive.namelist()
         self.assertEqual(names, sorted(names))
-        self.assertTrue(all(n.startswith("KRONOS-Offline/") for n in names))
-        top = sorted({n.split("/")[1] + ("/" if n.count("/") > 1 else "") for n in names if n != "KRONOS-Offline/"})
-        self.assertEqual(top, ["Start KRONOS (Windows).bat", "app/", "server/"])
-        servers = sorted(n for n in names if n.startswith("KRONOS-Offline/server/") and not n.endswith("/"))
-        self.assertEqual(servers, [f"KRONOS-Offline/server/{s}" for s in ("serve.mjs", "serve.ps1", "serve.py")])
-        apps = {n[len("KRONOS-Offline/app/"):] for n in names if n.startswith("KRONOS-Offline/app/") and not n.endswith("/")}
+        self.assertTrue(all(n.startswith("ATHENA-Offline/") for n in names))
+        top = sorted({n.split("/")[1] + ("/" if n.count("/") > 1 else "") for n in names if n != "ATHENA-Offline/"})
+        self.assertEqual(top, ["Start ATHENA (Windows).bat", "app/", "server/"])
+        servers = sorted(n for n in names if n.startswith("ATHENA-Offline/server/") and not n.endswith("/"))
+        self.assertEqual(servers, [f"ATHENA-Offline/server/{s}" for s in ("serve.mjs", "serve.ps1", "serve.py")])
+        apps = {n[len("ATHENA-Offline/app/"):] for n in names if n.startswith("ATHENA-Offline/app/") and not n.endswith("/")}
         expected = ({p.relative_to(WEB).as_posix() for p in WEB.iterdir() if p.is_file()}
                     | {f"toolchain/{n}" for n in B.toolchain_files()} | {"toolchain/manifest.json"}
                     | {p["to"][len("app/"):] for item in B.load_pins()["downloads"] for p in ([item] if "to" in item
@@ -484,7 +484,7 @@ class Build(unittest.TestCase):
             self.assertNotIn(b"\r\r", data, path.name)
         words = f"version {info['version']}, built {info['date']}"
         for name in B.SERVERS:
-            self.assertIn(f"KRONOS Offline, {words}", (fresh / "server" / name).read_text(encoding="ascii"))
+            self.assertIn(f"ATHENA Offline, {words}", (fresh / "server" / name).read_text(encoding="ascii"))
         page = (fresh / "app" / "index.html").read_text(encoding="utf-8")
         self.assertIn(f"Version {info['version']} · {info['date']}", page)
         self.assertNotIn(B.PAGE_MARK, page)
@@ -525,7 +525,7 @@ class UnderPyodide(unittest.TestCase):
         proven = 0
         for name, text in texts.items():
             steps = []
-            want = kronos_web.check(text, TODAY, steps.append)
+            want = athena_web.check(text, TODAY, steps.append)
             with self.subTest(case=name):
                 self.assertEqual(out["answers"][name]["json"], want)   # validator messages, TESTs and the .bas
                 self.assertEqual(out["answers"][name]["steps"], steps)
@@ -553,16 +553,16 @@ class UnderPyodide(unittest.TestCase):
                              input=json.dumps(cases), capture_output=True, text=True, encoding="utf-8", timeout=600)
         self.assertEqual(run.returncode, 0, run.stderr[-3000:])
         answers = json.loads(run.stdout)["answers"]
-        self.assertEqual(answers["describe"]["json"], kronos_web.describe_book(data, "orders.xlsx"))
-        self.assertEqual(answers["not a workbook"]["json"], kronos_web.describe_book(b"nope", "x.xlsx"))
-        self.assertEqual(answers["arguments"]["json"], kronos_web.arguments(EXAMPLE))
+        self.assertEqual(answers["describe"]["json"], athena_web.describe_book(data, "orders.xlsx"))
+        self.assertEqual(answers["not a workbook"]["json"], athena_web.describe_book(b"nope", "x.xlsx"))
+        self.assertEqual(answers["arguments"]["json"], athena_web.arguments(EXAMPLE))
         steps = []
-        want, copy = kronos_web.apply_changes(EXAMPLE, data, "orders.xlsx", json.dumps({"ws": "Orders"}), TODAY, steps.append)
+        want, copy = athena_web.apply_changes(EXAMPLE, data, "orders.xlsx", json.dumps({"ws": "Orders"}), TODAY, steps.append)
         self.assertEqual(answers["apply"]["json"], want)
         self.assertEqual(answers["apply"]["steps"], steps)
         self.assertEqual(steps[-3:], ["reading", "running", "writing"])
         self.assertEqual(workbook_state(base64.b64decode(answers["apply"]["data"])), workbook_state(copy))
-        refused, nothing = kronos_web.apply_changes(EXAMPLE, data, "orders.xlsx", json.dumps({"ws": "Nope"}), TODAY)
+        refused, nothing = athena_web.apply_changes(EXAMPLE, data, "orders.xlsx", json.dumps({"ws": "Nope"}), TODAY)
         self.assertEqual(answers["no such sheet"]["json"], refused)
         self.assertEqual((answers["no such sheet"]["data"], nothing), ("", b""))
 
@@ -574,13 +574,13 @@ class UnderPyodide(unittest.TestCase):
             need("Node.js is not installed")
         fresh = unpacked()
         demo = ROOT / "docs" / "demo"
-        guide = (demo / "KRONOS_Demo_NCR_Register.docx").read_bytes()
+        guide = (demo / "ATHENA_Demo_NCR_Register.docx").read_bytes()
         book = (demo / "NCR_Register_Demo.xlsx").read_bytes()
-        texts = json.loads(kronos_web.read_recipe_file(guide, "guide.docx"))["recipes"]
+        texts = json.loads(athena_web.read_recipe_file(guide, "guide.docx"))["recipes"]
         args = json.dumps([{"ws": "NCR Register"}, {"ws": "NCR Register"}, {"book": "", "ws": "NCR Register"}])
         b64 = lambda data: {"$b64": base64.b64encode(data).decode()}   # noqa: E731
         heads = json.dumps({"NCR Register": ["NCR Number", "Date Raised", "Severity", "status"]})
-        calls = [("wizard_reset", ["/kronos-data", TODAY], False),
+        calls = [("wizard_reset", ["/athena-data", TODAY], False),
                  ("wizard_call", ["ask", "r1", json.dumps([REQUEST, None])], True),
                  ("wizard_call", ["message", "r1", json.dumps([True])], False),
                  ("wizard_call", ["paste", "r1", json.dumps([reply(BROKEN)])], True),
@@ -611,11 +611,11 @@ class UnderPyodide(unittest.TestCase):
                     if fn == "wizard_call" and a[0] == "practice"]
         self.assertEqual([p.get("result", {}).get("agrees") for p in practice], [True, False, None])   # D177
         self.assertEqual(practice[2]["message"][:30], "That isn't a whole practice ru")
-        folder = temp("kronos python bridge ")
+        folder = temp("athena python bridge ")
         for n, (fn, a, st) in enumerate(calls):
-            a = [str(folder) if x == "/kronos-data" else (base64.b64decode(x["$b64"]) if isinstance(x, dict) else x) for x in a]
+            a = [str(folder) if x == "/athena-data" else (base64.b64decode(x["$b64"]) if isinstance(x, dict) else x) for x in a]
             steps = []
-            got = getattr(kronos_web, fn)(*a, *([steps.append] if st else []))
+            got = getattr(athena_web, fn)(*a, *([steps.append] if st else []))
             text = got if isinstance(got, str) else got[0]
             with self.subTest(call=f"{n}: {fn} {a[0] if a else ''}"):
                 self.assertEqual(answers[f"{n}: {fn}"]["json"], text)
@@ -692,23 +692,23 @@ class Served:
 
 def servers():
     """[(name, command)]: the zip's servers this computer can run, each started as the launcher starts it (on Windows,
-    PowerShell too, given the app folder as "%CD%\\app"). KRONOS_OFFLINE_SERVERS=serve.ps1,... picks some."""
+    PowerShell too, given the app folder as "%CD%\\app"). ATHENA_OFFLINE_SERVERS=serve.ps1,... picks some."""
     found = []
     if shutil.which("node"):
         found.append(("serve.mjs", [shutil.which("node"), os.path.join("server", "serve.mjs")]))
     elif REQUIRED:
-        raise AssertionError("KRONOS_OFFLINE_REQUIRED=1, but Node.js is not installed")
+        raise AssertionError("ATHENA_OFFLINE_REQUIRED=1, but Node.js is not installed")
     found.append(("serve.py", [sys.executable, os.path.join("server", "serve.py")]))
     if os.name == "nt":   # as the launcher starts it, but with Start-Process a no-op, so that Open-Browser opens no
         # second browser to compete with the test's own (the workflow's launcher step runs it exactly, browser and all)
         app = str(unpacked() / "app")
         found.append(("serve.ps1", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
                                     f"function Start-Process {{ }}; & '.\\server\\serve.ps1' '{app}'"]))
-    wanted = os.environ.get("KRONOS_OFFLINE_SERVERS")
+    wanted = os.environ.get("ATHENA_OFFLINE_SERVERS")
     if wanted:
         found = [(name, command) for name, command in found if name in wanted.split(",")]
         if not found:
-            raise AssertionError(f"KRONOS_OFFLINE_SERVERS={wanted} names no server this computer can run")
+            raise AssertionError(f"ATHENA_OFFLINE_SERVERS={wanted} names no server this computer can run")
     return found
 
 
@@ -839,8 +839,8 @@ class Serving(unittest.TestCase):
             with self.subTest(server=name):
                 with Served(command) as served:
                     self.serves_the_app(fresh, info)
-                self.assertIn(f"KRONOS Offline, version {info['version']}, built {info['date']}", served.output)
-                self.assertIn(f"KRONOS is running at {URL}", served.output)
+                self.assertIn(f"ATHENA Offline, version {info['version']}, built {info['date']}", served.output)
+                self.assertIn(f"ATHENA is running at {URL}", served.output)
 
     def serves_the_app(self, fresh, info):
         status, kind, body = fetch("")
@@ -851,7 +851,7 @@ class Serving(unittest.TestCase):
         self.assertEqual(body, (fresh / "app" / "pyodide" / "pyodide.asm.wasm").read_bytes())
         for path in ("pyodide/pyodide.js", "pyodide/python_stdlib.zip", "pyodide/pyodide-lock.json",
                      "toolchain/manifest.json", "toolchain/vcl/grammar.lark", "toolchain/vba/ForgeLib.bas",
-                     "toolchain/compiler/kronos_web.py", "wheels/lark-1.3.1-py3-none-any.whl",
+                     "toolchain/compiler/athena_web.py", "wheels/lark-1.3.1-py3-none-any.whl",
                      "fonts/inter-latin-400-normal.woff2", "worker.js"):
             status, kind, body = fetch(path)
             self.assertEqual(status, 200, path)
@@ -874,12 +874,12 @@ class InTheBrowser(unittest.TestCase):
         except ImportError:
             need("Playwright is not installed (packaging/offline_test/)")
         unpacked()
-        cls.browser_name = os.environ.get("KRONOS_OFFLINE_BROWSER", "chromium")
-        cls.shots = os.environ.get("KRONOS_OFFLINE_SHOTS")
+        cls.browser_name = os.environ.get("ATHENA_OFFLINE_BROWSER", "chromium")
+        cls.shots = os.environ.get("ATHENA_OFFLINE_SHOTS")
         cls.playwright = sync_playwright().start()
         try:
             kind = getattr(cls.playwright, cls.browser_name)
-            path = os.environ.get("KRONOS_OFFLINE_BROWSER_PATH")
+            path = os.environ.get("ATHENA_OFFLINE_BROWSER_PATH")
             cls.browser = kind.launch(**({"executable_path": path} if path else {}))
         except Exception as exc:   # noqa: BLE001 (no browser: Playwright's message says why)
             cls.playwright.stop()
@@ -920,7 +920,7 @@ class InTheBrowser(unittest.TestCase):
     def go_ready(self, server):
         page = self.open(server)
         self.ready(page)
-        page.wait_for_selector("#tips li", timeout=60000)   # KRONOS's words came from Python
+        page.wait_for_selector("#tips li", timeout=60000)   # ATHENA's words came from Python
         return page
 
     def review_banners(self, page):
@@ -932,10 +932,10 @@ class InTheBrowser(unittest.TestCase):
         self.assertEqual(self.blocked, [], "the page asked for something outside this computer")
         self.assertEqual(self.errors, [])
 
-    def test_ask_paste_repair_review_and_save_as_kronos_exe_does(self):   # D89
-        import kronos_wizard
-        folder = temp("kronos python wizard ")
-        python = kronos_wizard.Wizard(folder, TODAY)
+    def test_ask_paste_repair_review_and_save_as_athena_exe_does(self):   # D89
+        import athena_wizard
+        folder = temp("athena python wizard ")
+        python = athena_wizard.Wizard(folder, TODAY)
         python.ask("x", REQUEST)
         want_first = python.message("x")
         python.paste("x", reply(BROKEN))
@@ -957,19 +957,19 @@ class InTheBrowser(unittest.TestCase):
                 page.wait_for_selector("#tips li", timeout=60000)
                 self.assertIn("3.11.3 in this browser (Pyodide 0.24.1)", page.text_content("#python"))
                 self.assertIn("Name the sheets", page.text_content("#tips"))
-                # 1 Ask: the message with instructions is exactly what KRONOS.exe sends Claude Code
+                # 1 Ask: the message with instructions is exactly what ATHENA.exe sends Claude Code
                 page.fill("#request", REQUEST)
                 page.click("#write-message")
                 page.wait_for_selector("#ai-panel-ask .copy-instructions", timeout=120000)
                 page.click("#ai-panel-ask .copy-instructions")
-                self.assertEqual(page.evaluate("window.kronosLastCopied"), want_first)
+                self.assertEqual(page.evaluate("window.athenaLastCopied"), want_first)
                 self.shot(page, "ask")
-                # a broken reply: KRONOS sends the toolchain's problems back, as KRONOS.exe would
+                # a broken reply: ATHENA sends the toolchain's problems back, as ATHENA.exe would
                 page.fill("#ai-panel-ask-reply", reply(BROKEN))
                 page.click("#ai-panel-ask .check-reply")
                 self.assertEqual(self.review_banners(page), ["WAITING FOR THE AI Send the problems to the AI and paste its new reply."])
                 page.click("#review-list .copy-orchestrator")
-                self.assertEqual(page.evaluate("window.kronosLastCopied"), want_repair)
+                self.assertEqual(page.evaluate("window.athenaLastCopied"), want_repair)
                 self.assertIn("unknown key GOLA", page.text_content("#review-list"))
                 page.fill("#review-list .reply", reply(EXAMPLE))
                 page.click("#review-list .check-reply")
@@ -980,7 +980,7 @@ class InTheBrowser(unittest.TestCase):
                 self.shot(page, "review")
                 page.check("#review-list input[type=checkbox]")
                 page.click("#go-save")
-                # 4 Save: the .bas and the practice run, byte for byte KRONOS.exe's
+                # 4 Save: the .bas and the practice run, byte for byte ATHENA.exe's
                 page.wait_for_selector("#step-save:not([hidden]) .download-bas")
                 self.assertEqual(page.input_value("#save-list input"), "Orders")
                 with page.expect_download() as download:
@@ -1024,7 +1024,7 @@ class InTheBrowser(unittest.TestCase):
                 page.click("#write-answer")
                 page.wait_for_selector("#ai-panel-question .copy-orchestrator", timeout=120000)
                 page.click("#ai-panel-question .copy-orchestrator")
-                self.assertEqual(page.evaluate("window.kronosLastCopied"), "The sheet is Orders.\n")
+                self.assertEqual(page.evaluate("window.athenaLastCopied"), "The sheet is Orders.\n")
                 self.shot(page, "question")
                 page.fill("#ai-panel-question-reply", reply(EXAMPLE))
                 page.click("#ai-panel-question .check-reply")
@@ -1033,12 +1033,12 @@ class InTheBrowser(unittest.TestCase):
 
     @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
     def test_a_recipe_file_with_three_recipes_on_one_copy_of_the_workbook(self):   # D89
-        import kronos_book
+        import athena_book
         demo = ROOT / "docs" / "demo"
         texts = [(demo / n).read_text(encoding="utf-8") for n in ("recipe_1_highlight.vcl", "recipe_2_tidy.vcl", "recipe_3_summary.vcl")]
         book = (demo / "NCR_Register_Demo.xlsx").read_bytes()
         sheet = "NCR Register"
-        want, want_copy = kronos_book.apply_many(texts, book, "NCR_Register_Demo.xlsx",
+        want, want_copy = athena_book.apply_many(texts, book, "NCR_Register_Demo.xlsx",
                                                   [{"ws": sheet}, {"ws": sheet}, {"book": "", "ws": sheet}], TODAY)
         for name, start in page_servers():
             with self.subTest(server=name), start():
@@ -1052,9 +1052,9 @@ class InTheBrowser(unittest.TestCase):
                 page.wait_for_selector("#book-info:not([hidden])", timeout=120000)
                 self.assertTrue(page.is_visible("#include-line"))
                 # the demo's Word guide holds three recipes: all three are chosen and checked
-                page.set_input_files("#recipe-file", str(demo / "KRONOS_Demo_NCR_Register.docx"))
+                page.set_input_files("#recipe-file", str(demo / "ATHENA_Demo_NCR_Register.docx"))
                 page.wait_for_selector("#choose-all", timeout=120000)
-                self.assertIn("KRONOS found 3 recipes.", page.text_content("#recipe-list"))
+                self.assertIn("ATHENA found 3 recipes.", page.text_content("#recipe-list"))
                 self.shot(page, "recipes")
                 page.click("#check-chosen")
                 self.assertIn("Tick at least one recipe", page.text_content("#file-note"))
@@ -1070,7 +1070,7 @@ class InTheBrowser(unittest.TestCase):
                     select.select_option(sheet)
                 page.click("#apply")
                 page.wait_for_selector("#applied-banner", timeout=180000)
-                self.assertEqual(json.loads(page.evaluate("window.kronosLastApplied")), want)   # exactly normal Python's answer
+                self.assertEqual(json.loads(page.evaluate("window.athenaLastApplied")), want)   # exactly normal Python's answer
                 self.assertEqual(page.locator("#applied h2").count(), 4)   # one part per recipe, then all together
                 self.shot(page, "copy")
                 with page.expect_download() as download:
@@ -1081,10 +1081,10 @@ class InTheBrowser(unittest.TestCase):
     @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
     def test_the_recipe_finder_finds_adapts_and_makes_the_copy(self):   # D129
         import io
-        import kronos_book
+        import athena_book
         book = (ROOT / "docs" / "demo" / "NCR_Register_Demo.xlsx").read_bytes()
         wb = openpyxl.load_workbook(io.BytesIO(book))
-        for cell in wb["NCR Register"][1]:   # two columns spelt another way: KRONOS must offer to rename them
+        for cell in wb["NCR Register"][1]:   # two columns spelt another way: ATHENA must offer to rename them
             cell.value = {"NCR No": "NCR Number", "Status": "status"}.get(cell.value, cell.value)
         out = io.BytesIO()
         wb.save(out)
@@ -1113,7 +1113,7 @@ class InTheBrowser(unittest.TestCase):
                 self.shot(page, "renames")
                 page.click("#find-results .check-found")
                 self.assertEqual(self.review_banners(page), ["PROVEN It passed every check and 3 of 3 practice tests."])
-                self.assertIn("From KRONOS's library (demo-1)", page.text_content(".library-note"))
+                self.assertIn("From ATHENA's library (demo-1)", page.text_content(".library-note"))
                 self.assertIn("2 column names changed", page.text_content(".library-note"))
                 page.check("#review-list input[type=checkbox]")
                 page.click("#go-save")
@@ -1121,8 +1121,8 @@ class InTheBrowser(unittest.TestCase):
                 page.select_option("#apply-fields select", "NCR Register")
                 page.click("#apply")
                 page.wait_for_selector("#applied-banner", timeout=180000)
-                applied = json.loads(page.evaluate("window.kronosLastApplied"))
-                want, _ = kronos_book.apply_many([kronos_finder.entry("demo-1")["spec"]], book, "NCR_Register_Demo.xlsx",
+                applied = json.loads(page.evaluate("window.athenaLastApplied"))
+                want, _ = athena_book.apply_many([athena_finder.entry("demo-1")["spec"]], book, "NCR_Register_Demo.xlsx",
                                                  [{"ws": "NCR Register"}], TODAY)
                 self.assertEqual(applied["result"], want["result"])   # the same 15 NCRs as on the original spelling
                 self.shot(page, "found-copy")
@@ -1130,11 +1130,11 @@ class InTheBrowser(unittest.TestCase):
 
     @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
     def test_a_recipe_that_reads_a_second_workbook(self):   # D120
-        import kronos_book
+        import athena_book
         recipe = (ROOT / "tests" / "data" / "wps_from_wps.vcl").read_bytes()
         new = (ROOT / "data" / "templates" / "wps_form.xlsx").read_bytes()
         old = (ROOT / "data" / "templates" / "wps_form_b.xlsx").read_bytes()
-        want, want_copy = kronos_book.apply_many([recipe.decode("utf-8")], new, "WPS-201.xlsx", [{"old": "", "ws": "WPS"}],
+        want, want_copy = athena_book.apply_many([recipe.decode("utf-8")], new, "WPS-201.xlsx", [{"old": "", "ws": "WPS"}],
                                                   TODAY, read=(old, "WPS-105.xlsx"))
         for name, start in page_servers():
             with self.subTest(server=name), start():
@@ -1156,7 +1156,7 @@ class InTheBrowser(unittest.TestCase):
                                        "'#apply-fields .read-name').textContent.indexOf('WPS-105.xlsx') === 0", timeout=60000)
                 page.click("#apply")
                 page.wait_for_selector("#applied-banner", timeout=180000)
-                self.assertEqual(json.loads(page.evaluate("window.kronosLastApplied")), want)   # exactly normal Python's answer
+                self.assertEqual(json.loads(page.evaluate("window.athenaLastApplied")), want)   # exactly normal Python's answer
                 self.assertIn("It read WPS-105.xlsx, which is not changed.", page.text_content("#applied"))
                 self.shot(page, "two-workbooks")
                 with page.expect_download() as download:
@@ -1166,11 +1166,11 @@ class InTheBrowser(unittest.TestCase):
 
     @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
     def test_a_word_template_filled_from_a_workbook(self):   # D121
-        import kronos_book
+        import athena_book
         recipe = (ROOT / "tests" / "data" / "doc_estimate.vcl").read_bytes()
         template = (ROOT / "data" / "templates" / "estimate_template.docx").read_bytes()
         book = (ROOT / "data" / "templates" / "estimation.xlsx").read_bytes()
-        want, want_doc = kronos_book.fill_document(recipe.decode("utf-8"), template, "Estimate.docx",
+        want, want_doc = athena_book.fill_document(recipe.decode("utf-8"), template, "Estimate.docx",
                                                    {"estNo": "EST-9001", "onDate": "20 Nov 2026"}, TODAY,
                                                    book=(book, "E-9100.xlsx"))
         for name, start in page_servers():
@@ -1206,12 +1206,12 @@ class InTheBrowser(unittest.TestCase):
                 page.wait_for_function("document.querySelector('#doc-list .banner') || !document.querySelector('#doc-list "
                                        ".note').hidden", timeout=180000)
                 self.assertEqual(page.text_content("#doc-list .note"), "")
-                self.assertEqual(json.loads(page.evaluate("window.kronosLastFilled")), want)   # exactly normal Python's answer
+                self.assertEqual(json.loads(page.evaluate("window.athenaLastFilled")), want)   # exactly normal Python's answer
                 self.assertIn("WORD FILE READY", page.text_content("#doc-list .banner"))
                 self.shot(page, "word")
                 with page.expect_download() as download:
                     page.click("#doc-list .download-doc")
-                self.assertTrue(download.value.suggested_filename.startswith("Estimate (KRONOS "))
+                self.assertTrue(download.value.suggested_filename.startswith("Estimate (ATHENA "))
                 self.assertEqual(zip_parts(Path(download.value.path()).read_bytes()), zip_parts(want_doc))
                 self.finish()
 

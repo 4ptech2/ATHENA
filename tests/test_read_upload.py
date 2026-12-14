@@ -1,7 +1,7 @@
-"""KRONOS Offline version 6, part 6c (D120): a recipe that reads a second workbook, uploaded.
+"""ATHENA Offline version 6, part 6c (D120): a recipe that reads a second workbook, uploaded.
 
-A recipe whose TEST has read= (D114) takes a Workbook it only reads. KRONOS Offline asks for it as a second upload,
-"Workbook to read from": kronos_book reads it as Excel last saved it (vcl_template's reading mode, so every formula
+A recipe whose TEST has read= (D114) takes a Workbook it only reads. ATHENA Offline asks for it as a second upload,
+"Workbook to read from": athena_book reads it as Excel last saved it (vcl_template's reading mode, so every formula
 gives its saved value), binds it to that argument, and never changes or writes it. The other Workbook arguments, and
 the copy, are the first upload's, as before.
 """
@@ -31,7 +31,7 @@ EXAMPLE = (ROOT / "vcl" / "examples" / "example1_rev3.vcl").read_text(encoding="
 
 class Arguments(unittest.TestCase):
     def test_the_workbook_a_recipe_only_reads_is_marked(self):
-        import kronos_book as kb
+        import athena_book as kb
         self.assertEqual(kb.arguments(RECIPE), [
             {"name": "old", "type": "Workbook", "default": "wps_old_01.xlsx", "reads": True},
             {"name": "ws", "type": "Worksheet", "default": "WPS", "reads": False}])
@@ -43,7 +43,7 @@ class Arguments(unittest.TestCase):
 @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
 class TwoUploads(unittest.TestCase):
     def apply(self, read=(OLD, "WPS-105.xlsx"), new=NEW):
-        import kronos_book as kb
+        import athena_book as kb
         return kb.apply(RECIPE, new, "WPS-201.xlsx", {"ws": "WPS"}, TODAY, read=read)
 
     def test_the_new_wps_is_filled_from_the_old_one(self):
@@ -56,7 +56,7 @@ class TwoUploads(unittest.TestCase):
         self.assertEqual(ws["B47"].value, "2. Runs inside the heat-input limit in the old WPS: 3")
 
     def test_the_same_answer_as_the_recipes_own_test(self):
-        from kronos_engine import prove
+        from athena_engine import prove
         proof = prove(RECIPE, TODAY, offline=True)
         self.assertTrue(proof.ok)
         result, _ = self.apply()
@@ -89,24 +89,24 @@ class TwoUploads(unittest.TestCase):
         self.assertIn(".xls", result["message"])
 
     def test_a_recipe_that_reads_nothing_ignores_the_second_upload(self):
-        import kronos_book as kb
-        from test_kronos_book import orders, save
+        import athena_book as kb
+        from test_athena_book import orders, save
         result, out = kb.apply(EXAMPLE, save(orders()), "orders.xlsx", {"ws": "Orders"}, TODAY, read=(OLD, "old.xlsx"))
         self.assertTrue(result["ok"])
         self.assertEqual(result["read_name"], "")
 
     def test_the_page_bridge_gives_the_same(self):
-        import kronos_book as kb
-        import kronos_web
-        text, data = kronos_web.apply_changes_many(json.dumps([RECIPE]), NEW, "WPS-201.xlsx", json.dumps([{"ws": "WPS"}]),
+        import athena_book as kb
+        import athena_web
+        text, data = athena_web.apply_changes_many(json.dumps([RECIPE]), NEW, "WPS-201.xlsx", json.dumps([{"ws": "WPS"}]),
                                                    TODAY, None, OLD, "WPS-105.xlsx")
         want, copy = kb.apply_many([RECIPE], NEW, "WPS-201.xlsx", [{"ws": "WPS"}], TODAY, read=(OLD, "WPS-105.xlsx"))
-        self.assertEqual(json.loads(text), json.loads(kronos_web.canonical(want)))
+        self.assertEqual(json.loads(text), json.loads(athena_web.canonical(want)))
         self.assertEqual(data, copy)
-        self.assertTrue(json.loads(kronos_web.arguments(RECIPE))["args"][0]["reads"])
+        self.assertTrue(json.loads(athena_web.arguments(RECIPE))["args"][0]["reads"])
 
     def test_a_document_is_not_run_on_a_workbook(self):
-        import kronos_book as kb
+        import athena_book as kb
         doc = (ROOT / "vcl" / "examples" / "example5_document.vcl").read_text(encoding="utf-8")
         result, out = kb.apply(doc, NEW, "x.xlsx", {}, TODAY)
         self.assertIsNone(out)

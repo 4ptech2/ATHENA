@@ -10,8 +10,8 @@ Writes, into DIR (default dist/datagen, git-ignored, made fresh like `vclc expor
 
 Two sources of repairs:
 - **mutants:** every mutant of a proven pair (`vcl_mutate.mutants`, the same small bugs the mutation score uses)
-  that the toolchain refuses: it doesn't check, or a TEST fails. The messages are what KRONOS sends back to the AI
-  (`kronos_engine.feedback`), so the model learns the repair loop it will run in.
+  that the toolchain refuses: it doesn't check, or a TEST fails. The messages are what ATHENA sends back to the AI
+  (`athena_engine.feedback`), so the model learns the repair loop it will run in.
 - **the helpers' failed tries** in `data/repair/attempts/<id>/tryN.vcl`, for a pair stored in data/verified: proven
   again today, so the messages never go stale. A try that passes every check but whose TESTs catch too few mutants
   gets the corpus gate's message and the mutants that survive. A try that passes every gate is not a repair (what was
@@ -28,7 +28,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from kronos_engine import feedback, normalize, prove  # noqa: E402
+from athena_engine import feedback, normalize, prove  # noqa: E402
 from vcl_corpus import DATA, FLOOR, items  # noqa: E402
 from vcl_interp import VclError, run_tests  # noqa: E402
 from vcl_mutate import mutate_report, mutants  # noqa: E402
@@ -77,7 +77,7 @@ def pair_examples(pair_id, request, spec, today):
         seen.add(text)
         where = f"line {i + 1}: {what}"
         try:
-            proof = prove(text, today, offline=True)   # a recipe only KRONOS Offline runs is proven without VBA
+            proof = prove(text, today, offline=True)   # a recipe only ATHENA Offline runs is proven without VBA
         except Exception:   # the interpreter can't run it at all: not a lesson
             crashed += 1
             continue

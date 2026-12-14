@@ -1,10 +1,10 @@
-name: Build KRONOS.exe
+name: Build ATHENA.exe
 
-# Item 5 Phase 3 (D79). On Windows, PyInstaller packs the KRONOS window and the toolchain into one KRONOS.exe, and
+# Item 5 Phase 3 (D79). On Windows, PyInstaller packs the ATHENA window and the toolchain into one ATHENA.exe, and
 # the exe runs its own --self-test (a practice request through all four steps, every dialog and a corpus
 # candidate, with the practice AI). A pull request that changes what goes into the exe builds it as a check; a
 # manual run with "release" ticked, from main, publishes it as a GitHub Release for Boss to download.
-# The claude-check job (D147, as D80 did for Codex) runs KRONOS's Claude Code adapter on Windows against a stand-in
+# The claude-check job (D147, as D80 did for Codex) runs ATHENA's Claude Code adapter on Windows against a stand-in
 # process tree and against the real Claude Code CLI, installed with npm as on Boss's PC and signed out (no account;
 # nothing is sent to Anthropic).
 
@@ -53,36 +53,36 @@ jobs:
           python-version: "3.11"
       - name: Install the pinned dependencies and build tools
         run: python -m pip install --require-hashes -r requirements.txt -r requirements-build.txt
-      - name: Build KRONOS.exe
-        run: python -m PyInstaller --noconfirm packaging/kronos.spec
+      - name: Build ATHENA.exe
+        run: python -m PyInstaller --noconfirm packaging/athena.spec
       - name: The version
         id: version
         shell: pwsh
         run: |
-          $v = (Select-String -Path app\kronos_app.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $v = (Select-String -Path app\athena_app.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "KRONOS $v"
+          "ATHENA $v"
       - name: Self-test the exe (a window, so it writes its result to a log file)
         shell: pwsh
         run: |
-          $log = Join-Path $env:RUNNER_TEMP "kronos-self-test.txt"
-          $p = Start-Process -FilePath dist\KRONOS.exe -ArgumentList "--self-test", "--log", $log -Wait -PassThru
+          $log = Join-Path $env:RUNNER_TEMP "athena-self-test.txt"
+          $p = Start-Process -FilePath dist\ATHENA.exe -ArgumentList "--self-test", "--log", $log -Wait -PassThru
           if (Test-Path $log) { Get-Content $log } else { Write-Error "the self-test wrote no log" }
-          if ($p.ExitCode -ne 0) { Write-Error "KRONOS.exe --self-test exited with $($p.ExitCode)"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Error "ATHENA.exe --self-test exited with $($p.ExitCode)"; exit 1 }
           if (-not (Select-String -Path $log -Pattern "smoke: OK" -Quiet)) { Write-Error "no 'smoke: OK' line"; exit 1 }
       - name: Checksum
         shell: pwsh
         run: |
-          $h = (Get-FileHash dist\KRONOS.exe -Algorithm SHA256).Hash.ToLower()
-          "$h  KRONOS.exe" | Out-File -FilePath dist\KRONOS.exe.sha256.txt -Encoding ascii
+          $h = (Get-FileHash dist\ATHENA.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  ATHENA.exe" | Out-File -FilePath dist\ATHENA.exe.sha256.txt -Encoding ascii
           "SHA-256: $h"
-          "Size: {0:N1} MB" -f ((Get-Item dist\KRONOS.exe).Length / 1MB)
+          "Size: {0:N1} MB" -f ((Get-Item dist\ATHENA.exe).Length / 1MB)
       - uses: actions/upload-artifact@v4
         with:
-          name: KRONOS-exe
+          name: ATHENA-exe
           path: |
-            dist/KRONOS.exe
-            dist/KRONOS.exe.sha256.txt
+            dist/ATHENA.exe
+            dist/ATHENA.exe.sha256.txt
           if-no-files-found: error
 
   claude-check:
@@ -95,15 +95,15 @@ jobs:
           python-version: "3.11"
       - name: Install the pinned dependencies
         run: python -m pip install --require-hashes -r requirements.txt
-      - name: Install the Claude Code CLI (the version KRONOS was checked with, D147)
+      - name: Install the Claude Code CLI (the version ATHENA was checked with, D147)
         run: |
           node --version
           npm install --global @anthropic-ai/claude-code@2.1.337
       - name: The Claude Code adapter against a stand-in process tree (claude.cmd, then two processes)
         run: python -m unittest tests.test_claude_process -v
-      - name: KRONOS against the real Claude Code CLI, signed out
+      - name: ATHENA against the real Claude Code CLI, signed out
         env:
-          KRONOS_LIVE_CLAUDE: "1"
+          ATHENA_LIVE_CLAUDE: "1"
         run: |
           claude --version
           python -m unittest tests.test_claude_live -v
@@ -117,26 +117,26 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: KRONOS-exe
+          name: ATHENA-exe
           path: out
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          sha=$(cut -d' ' -f1 out/KRONOS.exe.sha256.txt)
+          sha=$(cut -d' ' -f1 out/ATHENA.exe.sha256.txt)
           cat > notes.md <<NOTES
-          The KGC KRONOS desktop app, version ${VERSION}: type an Excel request in plain words, and get a macro that
+          The ATHENA desktop app, version ${VERSION}: type an Excel request in plain words, and get a macro that
           has been tested on practice data.
 
-          **Download KRONOS.exe below.** The setup guide with every click is
-          [docs/kronos-app-guide.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/kronos-app-guide.md).
+          **Download ATHENA.exe below.** The setup guide with every click is
+          [docs/athena-app-guide.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/athena-app-guide.md).
 
           - The file is **not digitally signed**, so Windows may warn about it and IT may need to allow it.
           - SHA-256: \`${sha}\`
           - It was built by GitHub Actions from commit ${GITHUB_SHA} and passed its own self-test before this release.
-          - KRONOS never opens, changes or runs your workbooks, and the app itself makes no network connection: the
+          - ATHENA never opens, changes or runs your workbooks, and the app itself makes no network connection: the
             request goes out only through the Claude Code CLI you install and sign in to yourself.
           NOTES
-          gh release create "kronos-v${VERSION}" out/KRONOS.exe out/KRONOS.exe.sha256.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "KGC KRONOS ${VERSION}" --notes-file notes.md
+          gh release create "athena-v${VERSION}" out/ATHENA.exe out/ATHENA.exe.sha256.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ATHENA ${VERSION}" --notes-file notes.md

@@ -1,6 +1,6 @@
-# KRONOS Offline's page test (D86, tests/test_offline.py), in the build and powershell jobs of
+# ATHENA Offline's page test (D86, tests/test_offline.py), in the build and powershell jobs of
 # .github/workflows/build-offline.yml: Playwright for Python with today's Chromium. Installed only by CI, never by
-# KRONOS, with their hashes (the Linux x86_64 and Windows x64 files of each pin, for Python 3.11):
+# ATHENA, with their hashes (the Linux x86_64 and Windows x64 files of each pin, for Python 3.11):
 #   python -m pip install --require-hashes -r requirements.txt -r packaging/offline_test/current.txt
 greenlet==3.5.6 \
     --hash=sha256:1c20ea32a73d17b9b60e3371240e17b0068120c98a5ec01a224a7dd8c89733ba \

@@ -39,7 +39,7 @@ header, every cell holding the text "stale". On a sheet with data, a partial Fis
 with its own PRNG, seeded from "<file>|<sheet>|stale", picks the n data rows; their values stay.
 
 Folder FIXTUREs (VCL 0.3) build a mock file system, not a workbook (MockFS below). Each
-folder sits right below the sandbox root C:\\KRONOS_SANDBOX; a file without :<bytes> gets
+folder sits right below the sandbox root C:\\ATHENA_SANDBOX; a file without :<bytes> gets
     size      100 + below(900) bytes, from the PRNG seeded with "<file>|<folder>|<path>|size"
 In Excel, ForgeSandbox_<file>() in forge_fixtures.bas builds the same folders and files (each
 file exactly its size, "x" repeated) in a new folder below %TEMP%, holds the locked= files open,
@@ -88,7 +88,7 @@ class Sheet:
         self.hidden = set()   # row numbers
         self.merged = []      # merged ranges, (row1, col1, row2, col2): a template FIXTURE's (D110)
         self.read_only = False   # a sheet of the workbook a TEST reads (read=, D114): its formulas give saved values
-        self.origins = None   # KRONOS Offline's upload (D87): (row, col) -> (sheet, row, col, keep_style) of the
+        self.origins = None   # ATHENA Offline's upload (D87): (row, col) -> (sheet, row, col, keep_style) of the
         self.copy_of = None   # uploaded cell it came from, moved with the cells; None everywhere else. copy_of: the
                               # sheet COPY_SHEET copied this one from
 
@@ -362,7 +362,7 @@ def _boundary_token(tok):
 
 # ---------------------------------------------------------------- VCL 0.3: the mock file system
 
-SANDBOX = "C:\\KRONOS_SANDBOX"   # the interpreter's sandbox root: every FIXTURE folder sits right below it
+SANDBOX = "C:\\ATHENA_SANDBOX"   # the interpreter's sandbox root: every FIXTURE folder sits right below it
 EXCEL_SANDBOX_MAX = 120          # the Excel sandbox builder refuses a longer root (D30)
 MAX_FILE_PATH = 258              # Windows' MAX_PATH is 260 with the closing null; one spare (E11)
 MAX_FOLDER_PATH = 247            # a folder path leaves room for an 8.3 file name inside it (CreateDirectory)
@@ -722,7 +722,7 @@ Private Function SandboxNewRoot() As String
     Dim root As String
     Dim n As Long
     If Len(Environ$("TEMP")) = 0 Then Err.Raise vbObjectError + 513, "SandboxNewRoot", "TEMP is not set"
-    stem = SandboxFso().GetAbsolutePathName(Environ$("TEMP") & "\KGC_KRONOS_SANDBOX_" & Format$(Now, "yyyymmdd_hhnnss"))
+    stem = SandboxFso().GetAbsolutePathName(Environ$("TEMP") & "\KGC_ATHENA_SANDBOX_" & Format$(Now, "yyyymmdd_hhnnss"))
     For n = 1 To 99
         root = stem & "_" & n
         If Not SandboxFso().FolderExists(root) And Not SandboxFso().FileExists(root) Then Exit For

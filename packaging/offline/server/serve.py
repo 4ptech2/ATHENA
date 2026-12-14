@@ -1,4 +1,4 @@
-# KRONOS offline: the same tiny server, for computers with Python instead of Node.js.
+# ATHENA offline: the same tiny server, for computers with Python instead of Node.js.
 import functools, http.server, io, os, re, secrets, socketserver, sys, threading, time, webbrowser, zipfile
 from pathlib import Path
 
@@ -39,7 +39,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if archive.kind(path) != "file" or not path.resolve().is_relative_to(root.resolve()):
                 return self.send_error(404)
             if path == root / "index.html":
-                marker = b'<meta name="kronos-drive" content="">'
+                marker = b'<meta name="athena-drive" content="">'
                 page = path.read_bytes()
                 if page.count(marker) != 1:
                     return self.send_error(503)
@@ -87,7 +87,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.refuse_post(404, length)
         host = f"localhost:{PORT}"
         expected = {"Host": host, "Origin": "http://" + host, "Content-Type": "application/octet-stream",
-                    "X-Kronos-Save": self.server.token}
+                    "X-Athena-Save": self.server.token}
         if self.client_address[0] != "127.0.0.1" or any(self.headers.get_all(k) != [v] for k, v in expected.items()):
             return self.refuse_post(403, length)
         if not 0 < length <= archive.MAX_BODY:
@@ -115,7 +115,7 @@ def configure(server, drive):
     if drive:
         global archive
         sys.path.insert(0, str(Path(ROOT) / "toolchain" / "compiler"))
-        import kronos_archive as archive
+        import athena_archive as archive
         work = archive.work_folder(drive).resolve()
         app = Path(ROOT).resolve()
         if work.is_relative_to(app) or app.is_relative_to(work):
@@ -137,15 +137,15 @@ def main():
     try:
         server = socketserver.ThreadingTCPServer(('127.0.0.1', PORT), functools.partial(Handler, directory=ROOT))
     except OSError:
-        print(f'\nPort {PORT} is busy. KRONOS may already be running: open http://localhost:{PORT}/ in your browser.\n')
+        print(f'\nPort {PORT} is busy. ATHENA may already be running: open http://localhost:{PORT}/ in your browser.\n')
         sys.exit(1)
     try:
-        configure(server, os.environ.get("KRONOS_DRIVE"))
+        configure(server, os.environ.get("ATHENA_DRIVE"))
     except (ImportError, OSError, ValueError):
         server.server_close()
-        sys.exit("Drive saving unavailable. Check the initialized local folder and KRONOS package.")
+        sys.exit("Drive saving unavailable. Check the initialized local folder and ATHENA package.")
     url = f'http://localhost:{PORT}/'
-    print(f'\nKRONOS Offline, version dev\nKRONOS is running at {url}\nKeep this window open while you use it. Close it (or press Ctrl+C) to stop.\n')
+    print(f'\nATHENA Offline, version dev\nATHENA is running at {url}\nKeep this window open while you use it. Close it (or press Ctrl+C) to stop.\n')
     threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()

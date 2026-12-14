@@ -86,7 +86,7 @@ def _prepare_runtime():
     if not newer:
         return "Microsoft's C++ runtime is older than 14.40 and no newer copy came with the packages"
     version = ".".join(map(str, _file_version(newer)))
-    copy = Path(tempfile.gettempdir()) / f"kronos-reader-msvcp140-{version}" / "msvcp140.dll"
+    copy = Path(tempfile.gettempdir()) / f"athena-reader-msvcp140-{version}" / "msvcp140.dll"
     if not copy.is_file():
         copy.parent.mkdir(exist_ok=True)
         shutil.copyfile(newer, copy)

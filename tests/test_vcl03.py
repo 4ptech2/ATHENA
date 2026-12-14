@@ -375,7 +375,7 @@ class SandboxBuilder(unittest.TestCase):
         m = fixtures_module([("task_x", fixture_trees(ROUTER))])
         self.assertIn(f"Private Const SANDBOX_MAX_ROOT As Long = {EXCEL_SANDBOX_MAX}", m)
         self.assertIn(f"Private Const SANDBOX_TEST_ROOT As Long = {len(SANDBOX)}", m)
-        self.assertIn('Environ$("TEMP") & "\\KGC_KRONOS_SANDBOX_" & Format$(Now, "yyyymmdd_hhnnss")', m)
+        self.assertIn('Environ$("TEMP") & "\\KGC_ATHENA_SANDBOX_" & Format$(Now, "yyyymmdd_hhnnss")', m)
         self.assertIn('root = stem & "_" & n', m)   # several sandboxes a second each get a new folder
 
     def test_it_never_writes_over_anything(self):

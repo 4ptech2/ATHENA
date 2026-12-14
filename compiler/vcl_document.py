@@ -276,7 +276,7 @@ def check_document(text, spec):
     if spec.tests and not any(re.search(r"\bERROR_COUNT = 0\b", t.assertion) for t in spec.tests):
         c.error(coded("no TEST checks ERROR_COUNT = 0 (rule 5)", "V388"), spec.tests[0].line)
     c.line = spec.line
-    c.warning(coded("KRONOS Offline only: a DOCUMENT fills a Word file in KRONOS Offline; no macro is made (D115)", "V389"))
+    c.warning(coded("ATHENA Offline only: a DOCUMENT fills a Word file in ATHENA Offline; no macro is made (D115)", "V389"))
     return c.problems
 
 

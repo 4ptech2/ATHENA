@@ -1,18 +1,18 @@
-// KRONOS Offline's wizard (D86, D87, D89): 1 Ask, 2 Questions, 3 Review, 4 Save, as KRONOS.exe has them, with the AI
+// ATHENA Offline's wizard (D86, D87, D89): 1 Ask, 2 Questions, 3 Review, 4 Save, as ATHENA.exe has them, with the AI
 // step done by copy and paste. The work is done by worker.js (Python in the browser), one job at a time; Cancel stops
 // that worker, starts a fresh one and rebuilds the requests from the actions this page kept. Plain JavaScript that
 // Chrome 109 and Firefox 115 run, with no framework and no build step.
 (function () {
   'use strict'
 
-  const oldBrowser = document.getElementById('old-browser')   // index.html hides it where KRONOS can run
+  const oldBrowser = document.getElementById('old-browser')   // index.html hides it where ATHENA can run
   if (oldBrowser) oldBrowser.parentNode.removeChild(oldBrowser)
 
   const $ = (id) => document.getElementById(id)
   const working = $('working')
   const workingStep = $('working-step')
 
-  const EXAMPLE = 'toolchain/vcl/examples/example1_rev3.vcl'   // the prompt's Example 1, the same file KRONOS.exe uses
+  const EXAMPLE = 'toolchain/vcl/examples/example1_rev3.vcl'   // the prompt's Example 1, the same file ATHENA.exe uses
   const STEP_WORDS = {
     checking: 'Checking the recipe against the rules',
     testing: 'Running its practice tests',
@@ -145,7 +145,7 @@
   // ---------- the wizard's state ----------
 
   const state = {
-    words: null,        // KRONOS's words, the Orchestrator prompt and its SHA-256 (kronos_web.words)
+    words: null,        // ATHENA's words, the Orchestrator prompt and its SHA-256 (athena_web.words)
     step: 'ask',
     book: null,         // {name, bytes, info}
     ai: null,           // the id of the request's run, and what it was asked with: {id, request, book}
@@ -163,7 +163,7 @@
     library: {},        // id -> what the recipe finder did for that recipe (D129): shown on Review
   }
   let runs = 0
-  window.kronosViews = state.views
+  window.athenaViews = state.views
 
   function newId(kind) {
     runs += 1
@@ -182,7 +182,7 @@
   async function restore() {
     try {
       await call({ type: 'reset', today: TODAY })
-      if (!state.words) loadWords()   // Cancel came before KRONOS's words did
+      if (!state.words) loadWords()   // Cancel came before ATHENA's words did
       if (!state.actions.length) return
       const answer = await call({ type: 'wizard', action: 'restore', wid: '', args: [state.actions] },
         'Putting your requests back as they were')
@@ -194,7 +194,7 @@
       }
       render()
     } catch (problem) {
-      if (!problem.cancelled) say('ask-note', `KRONOS could not put your requests back: ${problem.message}. Start a new request.`)
+      if (!problem.cancelled) say('ask-note', `ATHENA could not put your requests back: ${problem.message}. Start a new request.`)
     }
   }
 
@@ -238,9 +238,9 @@
   function problemText(problem) {
     if (problem.cancelled) return 'Cancelled. Nothing was changed.'
     if (problem.plain) return problem.message
-    return problem.fatal ? `KRONOS's checker could not start in this browser: ${problem.message}. Close the black window, ` +
-      'start KRONOS again from its folder, and use Chrome, Edge or Firefox.'
-      : `KRONOS hit a problem: ${problem.message}. Nothing was changed; try again, and if it happens again, send this to Claude.`
+    return problem.fatal ? `ATHENA's checker could not start in this browser: ${problem.message}. Close the black window, ` +
+      'start ATHENA again from its folder, and use Chrome, Edge or Firefox.'
+      : `ATHENA hit a problem: ${problem.message}. Nothing was changed; try again, and if it happens again, send this to Claude.`
   }
 
   function size(bytes) {
@@ -258,7 +258,7 @@
 
   // Copy inside the click itself (the clipboard needs the click); a box with the text selected is the fallback.
   function copyText(text, box, note) {
-    window.kronosLastCopied = text
+    window.athenaLastCopied = text
     const fallback = () => {
       box.value = text
       box.hidden = false
@@ -318,7 +318,7 @@
       el('h2', {}, 'Send this to your AI chat'),
       el('p', { class: 'muted small-gap' }, 'Copy the message, paste it into your AI chat, then copy the AI\'s whole ' +
         'reply and paste it here. Use "for the Orchestrator" in your claude.ai Orchestrator project (it already has ' +
-        'KRONOS\'s instructions); use "with instructions" in a new Claude chat.'),
+        'ATHENA\'s instructions); use "with instructions" in a new Claude chat.'),
       el('div', { class: 'buttons' }, [orchestrator, instructions]),
       box,
       el('p', { class: 'note', id: note, hidden: 'hidden' }),
@@ -404,7 +404,7 @@
     })
     $('ask-card').insertBefore(el('div', { class: 'prompt-note', id: 'prompt-note' }, [
       el('strong', {}, 'If you use the claude.ai Orchestrator project: '),
-      'KRONOS doesn\'t know whether its instructions are the newest. Copy them, open your Orchestrator project on ' +
+      'ATHENA doesn\'t know whether its instructions are the newest. Copy them, open your Orchestrator project on ' +
         'claude.ai, open its project instructions, replace all of the text with what you copied, and save. Then click ' +
         '"I have updated them". (A new Claude chat needs nothing: use "with instructions".)',
       el('div', { class: 'buttons' }, [copy, done]),
@@ -430,12 +430,12 @@
 
   // ---------- the workbook ----------
 
-  // What is wrong with a workbook file the person chose, in words, or '' when KRONOS can use it.
+  // What is wrong with a workbook file the person chose, in words, or '' when ATHENA can use it.
   function bookProblem(file) {
     const lower = file.name.toLowerCase()
     if (/\.xls$/.test(lower)) return 'This is an old .xls workbook. In Excel choose File, Save As, and save it as .xlsx; then choose that.'
-    if (!/\.xls[xm]$/.test(lower)) return 'KRONOS works on Excel workbooks saved as .xlsx or .xlsm.'
-    if (file.size > MAX_BOOK) return `This workbook is ${size(file.size)}. KRONOS can work on files up to ${size(MAX_BOOK)}.`
+    if (!/\.xls[xm]$/.test(lower)) return 'ATHENA works on Excel workbooks saved as .xlsx or .xlsm.'
+    if (file.size > MAX_BOOK) return `This workbook is ${size(file.size)}. ATHENA can work on files up to ${size(MAX_BOOK)}.`
     return ''
   }
 
@@ -450,12 +450,12 @@
     try {
       bytes = await file.arrayBuffer()
     } catch (error) {
-      say('book-note', `KRONOS could not read the file (${error.message}).`)
+      say('book-note', `ATHENA could not read the file (${error.message}).`)
       return
     }
     try {
       const answer = await call({ type: 'describe', data: bytes.slice(0), name: file.name }, STEP_WORDS.reading)
-      window.kronosLastDescribed = JSON.stringify(answer.json)
+      window.athenaLastDescribed = JSON.stringify(answer.json)
       if (!answer.json.ok) {
         say('book-note', answer.json.message)
         return
@@ -484,7 +484,7 @@
       info.sheets.map((s) => [s.name, s.rows, s.cols, s.headings.filter(Boolean).join(', ')]), [1, 2]))
     const warn = clear($('book-warn'))
     if (info.features.length) {
-      warn.appendChild(el('p', {}, [el('strong', {}, 'In this workbook: '), `${info.features.join(', ')}. KRONOS tells you ` +
+      warn.appendChild(el('p', {}, [el('strong', {}, 'In this workbook: '), `${info.features.join(', ')}. ATHENA tells you ` +
         'what it cannot keep before you download a copy.']))
     }
     info.notes.forEach((text) => warn.appendChild(el('p', {}, text)))
@@ -508,13 +508,13 @@
     clear($('recipe-list')).hidden = true
     if (!file) return
     if (file.size > MAX_RECIPE_FILE) {
-      say('file-note', `This file is ${size(file.size)}. KRONOS reads recipe files up to ${size(MAX_RECIPE_FILE)}.`)
+      say('file-note', `This file is ${size(file.size)}. ATHENA reads recipe files up to ${size(MAX_RECIPE_FILE)}.`)
       return
     }
     try {
       const bytes = await file.arrayBuffer()
       const answer = await call({ type: 'recipes', data: bytes, name: file.name }, STEP_WORDS.opening)
-      window.kronosLastRecipes = JSON.stringify(answer.json)
+      window.athenaLastRecipes = JSON.stringify(answer.json)
       const found = answer.json
       if (!found.ok) {
         say('file-note', found.message)
@@ -584,7 +584,7 @@
       text = await response.text()
     } catch (error) {
       if (!job) showWorking(false)
-      say('file-note', `I couldn't load the practice example (${error.message}). Start KRONOS again from its folder.`)
+      say('file-note', `I couldn't load the practice example (${error.message}). Start ATHENA again from its folder.`)
       return
     }
     if (asked !== cancels) return   // Cancel was clicked while the file was on its way
@@ -668,7 +668,7 @@
         return { tick, old: rename.old }
       })
       if (plan.missing.length) {
-        area.appendChild(el('p', { class: 'details' }, 'KRONOS can\'t match these, so it leaves them. If your workbook has them under another name, change the recipe by hand after Review:'))
+        area.appendChild(el('p', { class: 'details' }, 'ATHENA can\'t match these, so it leaves them. If your workbook has them under another name, change the recipe by hand after Review:'))
         area.appendChild(el('ul', { class: 'plain-list' }, plan.missing.map((m) => el('li', {}, `"${m.old}": ${m.why}`))))
       }
       const check = el('button', { type: 'button', class: 'check-found' }, 'Check this recipe')
@@ -686,8 +686,8 @@
       const done = answer.json
       if (!done.text) throw { message: done.message, plain: true }
       const id = newId('f')
-      await wizard('recipe', id, [done.text, `KRONOS's library, ${r.id}`], STEP_WORDS.checking)
-      state.library[id] = `From KRONOS's library (${r.id}). ${done.message}` +
+      await wizard('recipe', id, [done.text, `ATHENA's library, ${r.id}`], STEP_WORDS.checking)
+      state.library[id] = `From ATHENA's library (${r.id}). ${done.message}` +
         (done.missing && done.missing.length ? ` Not matched, left as they are: ${done.missing.map((m) => `"${m.old}"`).join(', ')}.` : '')
       state.shown = [id]
       go('review')
@@ -833,7 +833,7 @@
     return card
   }
 
-  // The meaning check (D176): KRONOS.exe's message, by copy and paste. Advice only: it changes nothing.
+  // The meaning check (D176): ATHENA.exe's message, by copy and paste. Advice only: it changes nothing.
   function meaningPanel(card, id, view) {
     const note = `meaning-note-${id}`
     const box = el('textarea', { class: 'box copy-box', rows: '8', readonly: 'readonly', hidden: 'hidden' })
@@ -867,7 +867,7 @@
       }
     })
     card.appendChild(el('h2', {}, 'Does it do what you meant? (optional)'))
-    card.appendChild(el('p', { class: 'details' }, 'KRONOS has proven that the recipe works. An AI can also read your ' +
+    card.appendChild(el('p', { class: 'details' }, 'ATHENA has proven that the recipe works. An AI can also read your ' +
       'request and the recipe and say whether they match. Copy the message into a new AI chat (not the Orchestrator ' +
       'project), then paste its whole answer here. The message holds your request, your answers to the AI, any ' +
       'workbook description you added (with its sample rows), what the recipe changes and the recipe; never a file. ' +
@@ -879,7 +879,7 @@
         : meaning.verdict === 'MISMATCH'
           ? 'MISMATCH: the AI thinks the recipe may not do what you asked. Nothing was changed: read the reasons, then ' +
             'save it anyway or change your request.'
-          : 'No verdict: the answer was not in the fixed format, so KRONOS did not use it. The recipe is still proven.'
+          : 'No verdict: the answer was not in the fixed format, so ATHENA did not use it. The recipe is still proven.'
       card.appendChild(el('p', { class: `meaning-verdict ${meaning.verdict === 'MATCH' ? 'yes' : 'no'}`, id: `meaning-${id}` }, words))
       if (meaning.reasons.length) card.appendChild(el('ul', { class: 'plain-list' }, meaning.reasons.map((r) => el('li', {}, r))))
       if (meaning.problem) card.appendChild(el('p', { class: 'details' }, `Why: ${meaning.problem}.`))
@@ -910,7 +910,7 @@
     const card = el('section', { class: 'card save', id: `save-${id}` })
     card.appendChild(el('h1', {}, view.best.title))
     if (view.best.offline_only) {   // D118: a DOCUMENT or a recipe that reads a second workbook makes no macro
-      card.appendChild(el('p', { class: 'details offline-only' }, 'This recipe runs in KRONOS Offline only, so there ' +
+      card.appendChild(el('p', { class: 'details offline-only' }, 'This recipe runs in ATHENA Offline only, so there ' +
         'is no macro to download: use it on your files on this page.'))
       return card
     }
@@ -938,10 +938,10 @@
       try {
         const answer = await wizard('save', id, [values], 'Building the macro')
         const saved = answer.saved
-        window.kronosLastSaved = saved
+        window.athenaLastSaved = saved
         record('Saved the macro', id, [], { macro: saved.bas })
         download(saved.bas, saved.bas_name, 'text/plain')
-        state.saved[id] = { saved, pasted: '', result: null }   // a new save starts a new practice run, as KRONOS.exe's
+        state.saved[id] = { saved, pasted: '', result: null }   // a new save starts a new practice run, as ATHENA.exe's
         showSaved(result, id)
       } catch (problem) {
         say(note.id, problemText(problem))
@@ -971,7 +971,7 @@
   }
 
   // The practice run's check (D177): what Excel wrote on the sheet ForgePilot, pasted back and checked against the
-  // practice tests, as KRONOS.exe's Check a practice run does. Advice only: nothing in the recipe changes.
+  // practice tests, as ATHENA.exe's Check a practice run does. Advice only: nothing in the recipe changes.
   function practicePanel(into, id) {
     const kept = state.saved[id]
     const pasted = el('textarea', { class: 'box reply', rows: '6', spellcheck: 'false', id: `practice-paste-${id}` })
@@ -1004,7 +1004,7 @@
     })
     into.appendChild(el('h2', {}, 'Check a practice run'))
     into.appendChild(el('p', { class: 'details' }, 'After step 4, paste what Excel wrote in column A of the sheet ' +
-      'ForgePilot here. KRONOS checks it against its practice tests in this browser: nothing is sent anywhere, and the ' +
+      'ForgePilot here. ATHENA checks it against its practice tests in this browser: nothing is sent anywhere, and the ' +
       'recipe does not change.'))
     into.appendChild(el('label', { class: 'label', for: pasted.id }, 'Column A of the sheet ForgePilot'))
     into.appendChild(pasted)
@@ -1016,7 +1016,7 @@
 
   // ---------- making the changes on a copy of the workbook ----------
 
-  let applyArgs = {}   // id -> the recipe's arguments (kronos_web.arguments)
+  let applyArgs = {}   // id -> the recipe's arguments (athena_web.arguments)
 
   async function renderApply(ids) {
     const card = $('apply-card')
@@ -1027,8 +1027,8 @@
     }
     card.hidden = false
     say('apply-note', '')
-    $('apply-lead').textContent = (ids.length === 1 ? `KRONOS will run this recipe on a copy of ${book.name}`
-      : `KRONOS will run these ${ids.length} recipes one after another, in this order, on one copy of ${book.name}`) +
+    $('apply-lead').textContent = (ids.length === 1 ? `ATHENA will run this recipe on a copy of ${book.name}`
+      : `ATHENA will run these ${ids.length} recipes one after another, in this order, on one copy of ${book.name}`) +
       ' and give you the changed copy. Your original file is not touched.'
     const fields = clear($('apply-fields'))
     for (const id of ids) {
@@ -1047,7 +1047,7 @@
       if (ids.length > 1) fields.appendChild(el('h2', {}, `${n + 1}. ${state.views[id].best.title}`))
       if (!args.ok || args.files) {
         files = true
-        fields.appendChild(el('p', { class: 'details' }, 'This recipe works with files or folders, which KRONOS cannot do on an ' +
+        fields.appendChild(el('p', { class: 'details' }, 'This recipe works with files or folders, which ATHENA cannot do on an ' +
           'uploaded workbook. Use its macro instead.'))
         return
       }
@@ -1078,7 +1078,7 @@
       })
     })
     if (ids.some((id) => applyArgs[id].ok && applyArgs[id].args.some((arg) => arg.reads))) {
-      fields.appendChild(el('p', { class: 'details muted' }, 'KRONOS only reads the workbook to read from, as Excel last ' +
+      fields.appendChild(el('p', { class: 'details muted' }, 'ATHENA only reads the workbook to read from, as Excel last ' +
         'saved it. It is never changed, and it stays on this computer.'))
     }
     $('apply').hidden = files
@@ -1094,7 +1094,7 @@
     try {
       state.readBook = { name: file.name, bytes: await file.arrayBuffer() }
     } catch (error) {
-      say('apply-note', `KRONOS could not read the file (${error.message}).`)
+      say('apply-note', `ATHENA could not read the file (${error.message}).`)
       return
     }
     state.copy = null
@@ -1130,7 +1130,7 @@
       const answer = await call({ type: 'apply', texts: ids.map((id) => state.views[id].best.spec), data: target.bytes.slice(0),
         name: target.name, args, today: TODAY,
         read: reads ? { data: source.bytes.slice(0), name: source.name } : null }, STEP_WORDS.checking)
-      window.kronosLastApplied = JSON.stringify(answer.json)
+      window.athenaLastApplied = JSON.stringify(answer.json)
       if (answer.json.ok) record('Made a changed copy of a workbook', ids, [target.name].concat(reads ? [source.name] : []),
         { original: target.bytes, changed: answer.data, changes: answer.json })
       showApplied(answer.json, answer.data)
@@ -1163,7 +1163,7 @@
     const args = applyArgs[id].ok ? applyArgs[id].args : []
     const card = el('section', { class: 'card doc', id: `doc-${id}` })
     card.appendChild(el('h1', {}, `Fill a Word file: ${view.best.title}`))
-    card.appendChild(el('p', { class: 'lead' }, 'KRONOS fills your Word template with this recipe and gives you a new Word ' +
+    card.appendChild(el('p', { class: 'lead' }, 'ATHENA fills your Word template with this recipe and gives you a new Word ' +
       'file. Your template and your workbook are not touched.'))
     const fields = el('div', { class: 'fields' })
     const template = state.templates[id]
@@ -1215,7 +1215,7 @@
       return
     }
     if (!/\.docx$/.test(lower)) {
-      say(`doc-note-${id}`, 'KRONOS fills Word templates saved as .docx.')
+      say(`doc-note-${id}`, 'ATHENA fills Word templates saved as .docx.')
       return
     }
     if (file.size > MAX_TEMPLATE) {
@@ -1225,7 +1225,7 @@
     try {
       state.templates[id] = { name: file.name, bytes: await file.arrayBuffer() }
     } catch (error) {
-      say(`doc-note-${id}`, `KRONOS could not read the file (${error.message}).`)
+      say(`doc-note-${id}`, `ATHENA could not read the file (${error.message}).`)
       return
     }
     delete state.filled[id]
@@ -1255,7 +1255,7 @@
       const answer = await call({ type: 'fill', text: state.views[id].best.spec, template: template.bytes.slice(0),
         templateName: template.name, args, today: TODAY,
         book: needsBook ? { data: state.book.bytes.slice(0), name: state.book.name } : null }, STEP_WORDS.checking)
-      window.kronosLastFilled = JSON.stringify(answer.json)
+      window.athenaLastFilled = JSON.stringify(answer.json)
       if (answer.json.ok) record('Filled a Word template', id, [template.name].concat(needsBook ? [state.book.name] : []))
       showFilled(id, answer.json, answer.data)
     } catch (problem) {
@@ -1267,11 +1267,11 @@
     const into = clear($(`filled-${id}`))
     into.hidden = false
     if (!data.ok) {
-      into.appendChild(banner('not-proven', 'NOT FILLED', 'KRONOS made no Word file.', `filled-banner-${id}`))
+      into.appendChild(banner('not-proven', 'NOT FILLED', 'ATHENA made no Word file.', `filled-banner-${id}`))
       into.appendChild(el('p', { class: 'details' }, data.message))
       return
     }
-    state.filled[id] = { data: bytes, name: `${data.stem} (KRONOS ${stamp()}).docx` }
+    state.filled[id] = { data: bytes, name: `${data.stem} (ATHENA ${stamp()}).docx` }
     into.appendChild(banner('proven', 'WORD FILE READY', data.message, `filled-banner-${id}`))
     if (data.read_name) into.appendChild(el('p', { class: 'details' }, `It read ${data.read_name}, which is not changed.`))
     const sections = Object.keys(data.sections).map((name) => `${name}: ${data.sections[name]}`)
@@ -1318,11 +1318,11 @@
     const into = clear($('applied'))
     into.hidden = false
     if (!data.ok) {
-      into.appendChild(banner('not-proven', 'NOT CHANGED', 'KRONOS made no copy.', 'applied-banner'))
+      into.appendChild(banner('not-proven', 'NOT CHANGED', 'ATHENA made no copy.', 'applied-banner'))
       into.appendChild(el('p', { class: 'details' }, data.message))
       return
     }
-    state.copy = { data: bytes, name: `${data.stem} (KRONOS ${stamp()}).${data.ext}`, type: data.ext === 'xlsm' ? XLSM : XLSX }
+    state.copy = { data: bytes, name: `${data.stem} (ATHENA ${stamp()}).${data.ext}`, type: data.ext === 'xlsm' ? XLSM : XLSX }
     into.appendChild(banner('proven', 'CHANGED COPY READY', data.message, 'applied-banner'))
     if (data.read_name) into.appendChild(el('p', { class: 'details' }, `It read ${data.read_name}, which is not changed.`))
     if (data.steps.length > 1) {
@@ -1392,7 +1392,7 @@
   // ---------- History (D145) ----------
 
   // Browser History never receives attachments. Only an opted-in local server sets this token.
-  const token = document.querySelector('meta[name="kronos-drive"]').content
+  const token = document.querySelector('meta[name="athena-drive"]').content
   const driveNotice = 'Local drive saving is on. Run records and both workbook versions stay on this PC.'
   let pending = 0
   let failed = false
@@ -1406,7 +1406,7 @@
       const meta = JSON.stringify({ run, originalSize, changes: extra.changes || null, macro: extra.macro || '' })
       const body = new Blob([meta + '\n', extra.original || '', extra.changed || ''], { type: 'application/octet-stream' })
       const response = await fetch('/api/history', {
-        method: 'POST', body, mode: 'same-origin', redirect: 'error', headers: { 'X-Kronos-Save': token }
+        method: 'POST', body, mode: 'same-origin', redirect: 'error', headers: { 'X-Athena-Save': token }
       })
       if (response.status !== 201) failed = true
     } catch (e) { failed = true }
@@ -1420,16 +1420,16 @@
     const list = [].concat(ids)
     const run = { when: new Date().toISOString(), kind, title: list.map((id) => state.views[id].best.title).join(' + '),
       request: $('request').value, recipe: list.map((id) => state.views[id].best.spec).join('\n\n'), files }
-    window.kronosHistory.add(run)
+    window.athenaHistory.add(run)
     if (token) archiveRun(run, extra)
   }
 
   async function showHistory() {
     const into = clear($('history-list'))
-    const rows = await window.kronosHistory.all()
+    const rows = await window.athenaHistory.all()
     into.hidden = false
     $('clear-history').hidden = !rows.length
-    say('history-note', window.kronosHistory.mode() === 'memory'
+    say('history-note', window.athenaHistory.mode() === 'memory'
       ? 'This browser keeps nothing between visits, so this list lasts only until you close the page.' : '')
     if (!rows.length) {
       into.appendChild(el('p', { class: 'details muted' }, 'Nothing yet.'))
@@ -1441,7 +1441,7 @@
       card.appendChild(el('p', { class: 'details' }, `${run.kind} · ${new Date(run.when).toLocaleString()}` +
         (run.files && run.files.length ? ` · ${run.files.join(', ')}` : '')))
       const get = el('button', { type: 'button', class: 'download-run' }, 'Download the run record')
-      get.addEventListener('click', () => download(window.kronosHistory.text(run), `KRONOS run ${run.when.slice(0, 16).replace(/[T:]/g, '-')}.txt`, 'text/plain'))
+      get.addEventListener('click', () => download(window.athenaHistory.text(run), `ATHENA run ${run.when.slice(0, 16).replace(/[T:]/g, '-')}.txt`, 'text/plain'))
       card.appendChild(el('div', { class: 'buttons' }, get))
       into.appendChild(card)
     })
@@ -1478,7 +1478,7 @@
   $('load-example').addEventListener('click', loadExample)
   $('show-history').addEventListener('click', showHistory)
   $('clear-history').addEventListener('click', async () => {
-    await window.kronosHistory.clear()
+    await window.athenaHistory.clear()
     showHistory()
   })
   $('go-save').addEventListener('click', () => go('save'))

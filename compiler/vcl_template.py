@@ -1,5 +1,5 @@
 """Template FIXTUREs (VCL 0.7 part 3a, docs/vep-0.7-documents.md, D110): a practice workbook read from a look-alike
-template in data/templates/, with the standard library only (zipfile and xml.etree), so the toolchain and KRONOS
+template in data/templates/, with the standard library only (zipfile and xml.etree), so the toolchain and ATHENA
 Offline's page need nothing new.
 
     template_path(name)  -> the template's path (data/templates/<name>.xlsx)
@@ -23,7 +23,7 @@ from resources import ROOT
 from semantics import XlError
 from vcl_fixtures import Formula, Sheet, col_number
 
-TEMPLATES = ROOT / "data" / "templates"   # KRONOS.exe and KRONOS Offline ship this folder too (D118)
+TEMPLATES = ROOT / "data" / "templates"   # ATHENA.exe and ATHENA Offline ship this folder too (D118)
 NAME = re.compile(r"[A-Za-z0-9_]{1,60}")
 M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"

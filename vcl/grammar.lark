@@ -41,7 +41,7 @@ stale_opt: "stale=" INT
 read_opt: "read=" FILENAME   // VCL 0.7 (D114): a second FIXTURE workbook the TEST opens read-only
 test_value: "fixture=" FILENAME read_opt? "call=" call_target "(" [call_arg ("," call_arg)*] ")" ("runs=" INT)? "assert=" assertion
 
-// ---------- DOCUMENT key values (VCL 0.7, D115): a Word template filled by KRONOS Offline ----------
+// ---------- DOCUMENT key values (VCL 0.7, D115): a Word template filled by ATHENA Offline ----------
 template_value: DOCXNAME
 field_value: NAME "=" expr
 repeat_value: REPEAT_KIND repeat_target "from=" (expr | empty_list) match_opt? (bind ("," bind)*)?

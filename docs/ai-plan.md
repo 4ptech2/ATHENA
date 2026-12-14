@@ -9,7 +9,7 @@ new PC arrives in March 2027.
 
 **Our own model writes VCL, never VBA. The compiler stays the only thing that writes VBA.**
 
-> **Changed by D90 (Boss, 17 Nov 2026):** the model may also write the VBA from a proven VCL recipe, with its context and memory in VCL. Its VBA is used only when it passes the recipe's own TESTs in a VBA simulator; otherwise KRONOS gives the compiler's VBA. See `docs/ai-vba-plan.md`. The reasons below still explain why the recipe and the compiler stay the proof and the fallback.
+> **Changed by D90 (Boss, 17 Nov 2026):** the model may also write the VBA from a proven VCL recipe, with its context and memory in VCL. Its VBA is used only when it passes the recipe's own TESTs in a VBA simulator; otherwise ATHENA gives the compiler's VBA. See `docs/ai-vba-plan.md`. The reasons below still explain why the recipe and the compiler stay the proof and the fallback.
 
 > **Changed by D102 (Boss, 19 Nov 2026):** D25's ban on pre-trained weights is lifted. In March 2027 two candidates are
 > built and scored on the same benchmark, and the better one is used: **A**, our own model trained from zero (at most
@@ -17,7 +17,7 @@ new PC arrives in March 2027.
 > 7 billion parameters) tuned with LoRA on our data and run in 4-bit, offline, on the new PC. No giant model is trimmed.
 
 What the model learns from is still ours (D25): in-house data only. Since D70,
-in-house also covers a spec that the AI behind the KGC KRONOS app wrote and the toolchain proved (Claude Code
+in-house also covers a spec that the AI behind the ATHENA app wrote and the toolchain proved (Claude Code
 since D147, ChatGPT Codex before it); that AI writes data, never part of the model.
 
 Why:
@@ -38,18 +38,18 @@ Why:
 
 ## The flow
 
-The KGC KRONOS desktop app (`docs/kronos-app.md`, D68) is where this flow lives. Until our model
+The ATHENA desktop app (`docs/athena-app.md`, D68) is where this flow lives. Until our model
 is ready, Claude Code writes the VCL behind the same window (D147); from March 2027 our model takes its
 place.
 
 ```text
-Boss types a task in plain English (in the KRONOS window)
+Boss types a task in plain English (in the ATHENA window)
   -> the model writes VCL (several tries)
   -> validator, type checker and TESTs keep only the tries that pass
   -> the compiler writes the VBA (ForgeLib calls, lint-clean)
   -> Boss pastes it into Excel
 No try passes  -> repair mode, with the error messages
-Still failing  -> the task goes to Claude (the Orchestrator, or Claude Code through KRONOS) or Boss
+Still failing  -> the task goes to Claude (the Orchestrator, or Claude Code through ATHENA) or Boss
 ```
 
 ## How VCL's structure helps
@@ -89,12 +89,12 @@ every check updated together. None starts before the MVP is done.
 - **Paraphrases:** the same task written several ways, by Claude through our pipeline, so the
   model learns how Boss words things.
 - **Repairs:** made automatically from mutants and the errors they cause, in large numbers.
-- **Claude Code through KRONOS (D70, D147):** a spec Claude Code wrote for a request typed into the KRONOS
-  app, once it passes every corpus gate, marked `"source": "claude via KRONOS"` (before D147 the writer was
-  ChatGPT Codex, `"codex via KRONOS"`). While the repo is
+- **Claude Code through ATHENA (D70, D147):** a spec Claude Code wrote for a request typed into the ATHENA
+  app, once it passes every corpus gate, marked `"source": "claude via ATHENA"` (before D147 the writer was
+  ChatGPT Codex, `"codex via ATHENA"`). While the repo is
   public, only practice requests with invented data, added through a reviewed PR. From March 2027
-  KRONOS lives on the new PC's 300 GB (D91): real requests and their proven recipes may become
-  training data there, in `KRONOS\train\data`, never on GitHub, and a model trained on them never
+  ATHENA lives on the new PC's 300 GB (D91): real requests and their proven recipes may become
+  training data there, in `ATHENA\train\data`, never on GitHub, and a model trained on them never
   leaves that PC.
 - **A locked benchmark:** held-out tasks never used for training; the only scoreboard.
 
@@ -112,33 +112,33 @@ proven specs; paraphrases and mutants help multiply them.
 | B | Before March (cloud) | Grow VCL from the NOTE count; grow the data to thousands of proven specs |
 | C | March 2027 (new PC) | Two candidates, English -> VCL with grammar-constrained output, scored on the benchmark (D102): A, a tokenizer and a model trained from zero (up to about 350 million parameters); B, a small open-weight model tuned with LoRA (up to about 7 billion) |
 | D | After C | Add repair. The model is used only when it passes enough benchmark tasks; Claude stays the Orchestrator until then |
-| E | From item 5 (now) | Daily use: the KGC KRONOS desktop app (`docs/kronos-app.md`, D68). Boss types a task and gets proven VBA; Claude Code writes the VCL until our model passes the benchmark (D147) |
+| E | From item 5 (now) | Daily use: the ATHENA desktop app (`docs/athena-app.md`, D68). Boss types a task and gets proven VBA; Claude Code writes the VCL until our model passes the benchmark (D147) |
 
 Stages A and B fit today's rules (no training before March), and they make the data valuable
 even if the model takes longer than planned.
 
-**Where Stage C lives (D91, `docs/kronos-storage-plan.md`):** on the new PC's 300 GB, the datasets in
-`KRONOS\train\data`, the training runs and their checkpoints in `KRONOS\train\runs`, and the released
-models in `KRONOS\models`, each with a budget. The budgets assume candidate A of up to about 350 million
-parameters and candidate B of up to about 7 billion (D102: its base models in `KRONOS\models\base`), and are resized in March to the PC's graphics card; a run never starts if it would eat
+**Where Stage C lives (D91, `docs/athena-storage-plan.md`):** on the new PC's 300 GB, the datasets in
+`ATHENA\train\data`, the training runs and their checkpoints in `ATHENA\train\runs`, and the released
+models in `ATHENA\models`, each with a budget. The budgets assume candidate A of up to about 350 million
+parameters and candidate B of up to about 7 billion (D102: its base models in `ATHENA\models\base`), and are resized in March to the PC's graphics card; a run never starts if it would eat
 into the 30 GB kept free.
 
 ## Stage C in detail: candidate B and the meaning check (D124)
 
-Boss, 21 Nov 2026: "trim, translate, etc. an open source AI model for KRONOS so that it is capable of translating user
+Boss, 21 Nov 2026: "trim, translate, etc. an open source AI model for ATHENA so that it is capable of translating user
 request to VCL and asking Codex to recheck if VCL is correct." His answers: shrink the file, not a big model cut down;
-tune it for mechanical engineering and welding work, without what KRONOS doesn't need; its job is English to VCL; Codex
+tune it for mechanical engineering and welding work, without what ATHENA doesn't need; its job is English to VCL; Codex
 checks the meaning, as an option; prepare now, train in March 2027. (Since D147 Claude Code does Codex's part
 here: the meaning check below is Claude's.)
 
 **The base model.** Qwen2.5-Coder-7B-Instruct is the main candidate and Qwen2.5-Coder-1.5B-Instruct the fast one; the
 benchmark picks. Both are Apache 2.0 today; not every size in that family is, so each file's licence, model card and
 SHA-256 are checked and written down in March (D102). They are downloaded once onto the new PC with IT's approval, into
-`KRONOS\models\base`, and run offline; never into the repo or a Claude Code session.
+`ATHENA\models\base`, and run offline; never into the repo or a Claude Code session.
 
-**"Trim" means a small file, not a cut model.** Knowledge can't be cut out of a model cleanly, and what KRONOS never
-uses costs nothing when it runs beyond the file's size. The model is kept to KRONOS's job in three ways:
-1. LoRA tuning (QLoRA on one graphics card) on our proven pairs, so its habits become KRONOS's;
+**"Trim" means a small file, not a cut model.** Knowledge can't be cut out of a model cleanly, and what ATHENA never
+uses costs nothing when it runs beyond the file's size. The model is kept to ATHENA's job in three ways:
+1. LoRA tuning (QLoRA on one graphics card) on our proven pairs, so its habits become ATHENA's;
 2. grammar-locked output: `vcl/grammar.lark` is turned into the runner's grammar, so the model can only write text
    that parses as VCL, never chat, VBA or anything else;
 3. a short fixed prompt.
@@ -152,14 +152,14 @@ the way the paraphrases are (D104). No downloaded welding or engineering dataset
 are never trained on (D106). From March, Boss's real proven runs join the data on the new PC (D91).
 
 **The meaning check.** The toolchain proves a recipe parses, type-checks, passes its TESTs and touches only what it
-says. It can't prove the recipe does what the person meant. So, as an option, after the proof KRONOS asks Claude: here
+says. It can't prove the recipe does what the person meant. So, as an option, after the proof ATHENA asks Claude: here
 is the request, here is the proven recipe and what it changes; do they match? Claude answers in a fixed format, MATCH
 or MISMATCH with its reasons, and Review shows the answer. Rules:
 - It runs only on a recipe the toolchain has already proven. A MATCH never lets an unproven recipe through, and a
   MISMATCH never changes a recipe by itself: the person decides, or sends it back for a new try.
 - It sends what already goes to Claude, the request and a recipe, and never a file (D69).
-- KRONOS works without it: no Claude Code, no check, and Review says so.
-- In KRONOS.exe it is a call through the Claude Code CLI, as the writing step is. In KRONOS Offline it is a text to copy
+- ATHENA works without it: no Claude Code, no check, and Review says so.
+- In ATHENA.exe it is a call through the Claude Code CLI, as the writing step is. In ATHENA Offline it is a text to copy
   into the AI chat and a box to paste the answer (version 9).
 - Today Claude checks recipes Claude wrote. From March it checks our model's.
 
@@ -171,9 +171,9 @@ right recipe. That tells us how far a MATCH can be trusted.
 1. this design;
 2. the benchmark, `vclc bench` (Stage A Phase 8, Boss's step 7), with Claude as the baseline (D136), then the
    checker's score;
-3. the meaning check in KRONOS.exe (`kronos_engine.py`, `kronos_ai.py`, Review in `app/`), tested with the fake AI;
+3. the meaning check in ATHENA.exe (`athena_engine.py`, `athena_ai.py`, Review in `app/`), tested with the fake AI;
    done (D175: its own prompt `vcl/meaning_prompt.txt`, a strict `VERDICT:` and `REASONS:` format, advice only);
-4. the meaning check in KRONOS Offline, as part of version 9; done (D176: the same message, by copy and paste);
+4. the meaning check in ATHENA Offline, as part of version 9; done (D176: the same message, by copy and paste);
 5. the glossary and the shop-language requests;
 6. the training kit in `train/` (`train/README.md`), as code only. Done: the dataset export (D126), the grammar
    conversion (D127: `train/vcl.gbnf`, a GBNF grammar made from `vcl/grammar.lark`, accepted by every recipe in the repo
@@ -185,7 +185,7 @@ and use the best only once it passes. Until then, and whenever it fails, Claude 
 
 ## What doesn't change
 
-- D25: everything the model learns from is ours; no outside data or retrieval. D70 only adds specs the KRONOS app's AI wrote and the toolchain proved to
+- D25: everything the model learns from is ours; no outside data or retrieval. D70 only adds specs the ATHENA app's AI wrote and the toolchain proved to
   what counts as in-house data, and D102 only allows a small open model's weights as a starting point.
 - The compiler and ForgeLib stay the core, and the reference for what VBA a spec means.
 - Running anything in Excel stays optional and never blocks work.

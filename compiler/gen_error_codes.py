@@ -34,11 +34,11 @@ SITES = {
     "vcl_document.py": ("V", {"error": 0, "warning": 0, "Problem": 2}, set(), {}),
     "vcl_docx.py": ("X", {"DocxError": 0}, set(), {}),
     "vcl_interp.py": ("R", {"VclError": 0}, {"found", "failed"}, {}),
-    "kronos_drive.py": ("K", {}, set(), {}),
-    "kronos_engine.py": ("K", {}, set(), {}),
+    "athena_drive.py": ("K", {}, set(), {}),
+    "athena_engine.py": ("K", {}, set(), {}),
 }
 PREFIX_NAMES = {"V": "validator and parser", "G": "grammar", "T": "type checker", "X": "fixture builder",
-                "R": "TEST run", "K": "KRONOS engine"}
+                "R": "TEST run", "K": "ATHENA engine"}
 MESSAGE_KINDS = (ast.Constant, ast.JoinedStr, ast.BinOp, ast.IfExp)
 CODE_RE = re.compile(r"[VGTXRK]\d{3}")
 

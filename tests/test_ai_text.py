@@ -1,6 +1,6 @@
 """VCL 0.7 part 3e (D112): AI_TEXT("...") marks text the AI wrote, which no TEST can prove right.
 
-It means its quoted text in the interpreter and in VBA; `vclc check` and KRONOS's proof list every one for a person
+It means its quoted text in the interpreter and in VBA; `vclc check` and ATHENA's proof list every one for a person
 to check. Also here: the compiler writes text beyond ASCII (° and –, common in KGC's forms) as ChrW(...) pieces.
 """
 import datetime as dt
@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "vcl"))
 
 import vclc  # noqa: E402
-from kronos_engine import prove  # noqa: E402
+from athena_engine import prove  # noqa: E402
 from validator import ai_texts, validate_text  # noqa: E402
 from vba_check import check_text  # noqa: E402
 from vcl_codegen import compile_text  # noqa: E402

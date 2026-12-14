@@ -1,7 +1,7 @@
-"""KRONOS Offline version 6, part 6a (D118): recipes only KRONOS Offline runs.
+"""ATHENA Offline version 6, part 6a (D118): recipes only ATHENA Offline runs.
 
-A DOCUMENT (D115) or a recipe whose TEST reads a second workbook (read=, D114) is proven without VBA when KRONOS Offline
-proves it (prove(..., offline=True): the page's kronos_web.check and the wizard's runs); KRONOS.exe (offline=False)
+A DOCUMENT (D115) or a recipe whose TEST reads a second workbook (read=, D114) is proven without VBA when ATHENA Offline
+proves it (prove(..., offline=True): the page's athena_web.check and the wizard's runs); ATHENA.exe (offline=False)
 still refuses it at the build. Save offers no .bas for it. A workbook a recipe only reads is loaded with Excel's saved
 values, shared formulas and error values too (vcl_template.load(..., reading=True)).
 """
@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "vcl"))
 
-import kronos_web  # noqa: E402
-from kronos_engine import OFFLINE_SAVE, prove  # noqa: E402
-from kronos_wizard import Wizard, WizardError  # noqa: E402
+import athena_web  # noqa: E402
+from athena_engine import OFFLINE_SAVE, prove  # noqa: E402
+from athena_wizard import Wizard, WizardError  # noqa: E402
 from semantics import XlError  # noqa: E402
 from vcl_fixtures import Formula  # noqa: E402
 from vcl_template import TemplateError, load  # noqa: E402
@@ -33,7 +33,7 @@ TASK = (ROOT / "vcl" / "examples" / "example1_rev3.vcl").read_text(encoding="utf
 
 
 class Proofs(unittest.TestCase):
-    def test_kronos_exe_refuses_them_at_the_build_and_kronos_offline_proves_them(self):
+    def test_athena_exe_refuses_them_at_the_build_and_athena_offline_proves_them(self):
         for text, name in ((DOCUMENT, "FillProposal"), (READ, "FillWpsFromOld")):
             with self.subTest(name=name):
                 exe = prove(text, TODAY)
@@ -49,9 +49,9 @@ class Proofs(unittest.TestCase):
         self.assertTrue(proof.ok and proof.module and not proof.offline_only)
 
     def test_the_page_says_proven_with_no_macro(self):
-        doc = json.loads(kronos_web.check(DOCUMENT, TODAY))
+        doc = json.loads(athena_web.check(DOCUMENT, TODAY))
         self.assertEqual((doc["proven"], doc["offline_only"], doc["bas"], doc["module"]), (True, True, "", ""))
-        task = json.loads(kronos_web.check(TASK, TODAY))
+        task = json.loads(athena_web.check(TASK, TODAY))
         self.assertTrue(task["proven"] and not task["offline_only"] and task["bas"])
 
 

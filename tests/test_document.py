@@ -1,4 +1,4 @@
-"""VCL 0.7 part 3f (D115): DOCUMENT, a spec that fills a Word template (KRONOS Offline only).
+"""VCL 0.7 part 3f (D115): DOCUMENT, a spec that fills a Word template (ATHENA Offline only).
 
 compiler/vcl_docx.py fills the template with the standard library: fields (also split over runs, in headers and
 footers), a repeated row, column or section, a repeat inside a section matched to its row, an optional section; it
@@ -120,13 +120,13 @@ class TheSpecs(unittest.TestCase):
             self.assertTrue(results and all(r.passed for r in results), [r.failed for r in results])
             self.assertTrue(all(r.document and r.document.startswith(b"PK") for r in results))
 
-    def test_kronos_offline_only(self):
+    def test_athena_offline_only(self):
         warnings = [p.message for p in validate_text(PROPOSAL) if p.severity == "warning"]
-        self.assertTrue(any(w.startswith("KRONOS Offline only") for w in warnings))
+        self.assertTrue(any(w.startswith("ATHENA Offline only") for w in warnings))
         with self.assertRaises(CompileError) as caught:
             compile_text(PROPOSAL, "doc_proposal")
         self.assertEqual(str(caught.exception), DOCUMENT_ONLY)
-        self.assertIn("KRONOS Offline", check_text(PROPOSAL, "doc_proposal", TODAY).skipped)
+        self.assertIn("ATHENA Offline", check_text(PROPOSAL, "doc_proposal", TODAY).skipped)
 
     def test_its_ai_texts_are_listed(self):
         self.assertEqual([t for _, t in ai_texts(PROPOSAL)],

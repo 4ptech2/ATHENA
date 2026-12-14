@@ -1,16 +1,16 @@
-"""Which fields KRONOS may mark as checked by itself (D158; Boss, 11 Dec 2026: "KRONOS checks by itself").
+"""Which fields ATHENA may mark as checked by itself (D158; Boss, 11 Dec 2026: "ATHENA checks by itself").
 
-Nobody was checking the CVs, so a field KRONOS is sure of on strong proof is marked "checked by KRONOS" and a person
-looks only at the rest. A field is checked by KRONOS only when all three hold:
+Nobody was checking the CVs, so a field ATHENA is sure of on strong proof is marked "checked by ATHENA" and a person
+looks only at the rest. A field is checked by ATHENA only when all three hold:
 
 1. its kind is one `cv_read.py gate` has cleared (AUTO_KINDS): at least MIN_SURE answers marked sure on strong proof on
    each half of the known answers, and none of them wrong;
 2. the reader is "high" on it because of strong proof (`extraction.proof`: two documents agree, a check digit passes, or
    the passport's lines pass), never because one document labels it;
 3. the master list does not contradict it. The caller says what the master list holds for this worker (`known`); a value
-   that differs means a person looks. Asked nothing, KRONOS checks nothing.
+   that differs means a person looks. Asked nothing, ATHENA checks nothing.
 
-A person still marks the CV work-ready. KRONOS's checks are not a person's: they are never sent to `/checked` and never
+A person still marks the CV work-ready. ATHENA's checks are not a person's: they are never sent to `/checked` and never
 used as answers to score or train on. No value is kept here: the result names a path, a proof and whether the master
 list agreed.
 """
@@ -18,7 +18,7 @@ import re
 
 import cv_fields
 
-BY = "KRONOS"
+BY = "ATHENA"
 MIN_SURE = 3   # strong-proof sure answers a kind needs on each half before it may be checked by itself
 
 # the scored kind -> the path of its field in a BF CV
@@ -45,8 +45,8 @@ def _same(kind, master, value):
     return bool(re.fullmatch(pattern, compact)) and compact[-4:] == value.upper()
 
 
-def kronos_checks(draft, known=None):
-    """{path: {"by": "KRONOS", "proof": ..., "master": "agrees" or "silent"}} for the fields KRONOS may mark checked.
+def athena_checks(draft, known=None):
+    """{path: {"by": "ATHENA", "proof": ..., "master": "agrees" or "silent"}} for the fields ATHENA may mark checked.
 
     `known` is what the master list holds for this worker, as {"dateOfBirth": "1991-03-05", "aadhaarLast4": "0124"};
     {} says it holds none of these. None means nobody said, and nothing is checked."""

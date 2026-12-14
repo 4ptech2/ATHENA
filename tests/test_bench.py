@@ -18,7 +18,7 @@ import vclc  # noqa: E402
 from vcl_corpus import items  # noqa: E402
 from vcl_interp import run_tests  # noqa: E402
 from vcl_mutate import mutants  # noqa: E402
-from kronos_engine import prove  # noqa: E402
+from athena_engine import prove  # noqa: E402
 
 TODAY = dt.date(2026, 11, 25)
 EVAL = ROOT / "data" / "eval"

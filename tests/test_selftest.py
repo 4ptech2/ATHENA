@@ -14,7 +14,7 @@ from semantics import XlError  # noqa: E402
 from vba_lint import lint, public_helpers  # noqa: E402
 from vcl_selftest import NO_VBA, selftest_module, vba_text, vba_value  # noqa: E402
 
-# The cases with a meaning in VBA: all but a DOCUMENT's own functions, which KRONOS Offline runs and no macro does
+# The cases with a meaning in VBA: all but a DOCUMENT's own functions, which ATHENA Offline runs and no macro does
 # (D115). The set is pinned here, so no other meaning can quietly leave the Excel self-test.
 assert NO_VBA == {"number_text", "date_text"}, NO_VBA
 VBA_CASES = [c for c in CASES if c[0] not in NO_VBA]

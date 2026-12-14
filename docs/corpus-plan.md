@@ -30,11 +30,11 @@ Registers: `bom`, `grn`, `weld_log`, `nde`, `ncr`, `itp`, `welder_quals`, `calib
    a two-register reconcile, a request with an edge (blank cells, text numbers, repeats, a re-run).
 2. **The spec.** A helper that sees only `vcl/orchestrator_prompt.txt` and the request writes the spec, as the
    claude.ai Orchestrator would. It may run the toolchain and fix its spec up to two rounds. A second source,
-   once the KGC KRONOS app works (`docs/kronos-app.md`, D70): a spec Claude Code (ChatGPT Codex before D147) wrote for a request typed
-   into KRONOS, with the same prompt and the same two repair rounds. KRONOS offers it as a candidate
+   once the ATHENA app works (`docs/athena-app.md`, D70): a spec Claude Code (ChatGPT Codex before D147) wrote for a request typed
+   into ATHENA, with the same prompt and the same two repair rounds. ATHENA offers it as a candidate
    ("Suggest for the corpus", D78: the person confirms the request used invented data, and the candidate
    passes the same gates except the register and family); it is stored only from a practice request, through
-   `corpus-add` with `--registers`, `--family` and `--source "claude via KRONOS"` in a reviewed PR, and never
+   `corpus-add` with `--registers`, `--family` and `--source "claude via ATHENA"` in a reviewed PR, and never
    into `data/eval/`.
 3. **The gates** (`corpus-add` stops at the first one that fails):
    - the spec is valid with no warnings (meta.json may accept a named warning, such as V053), VCL 0.6, with

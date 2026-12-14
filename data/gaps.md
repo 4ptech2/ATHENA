@@ -92,7 +92,7 @@ missing key and RETURN; the rows below stay as the record.
 
 ## KGC documents (the survey, D107)
 
-What KRONOS needs for KGC's own documents and VCL 0.6 can't say. The jobs (W1 to P5) and the forms are in
+What ATHENA needs for KGC's own documents and VCL 0.6 can't say. The jobs (W1 to P5) and the forms are in
 `docs/kgc-documents.md`; VCL 0.7 (`docs/kgc-documents-plan.md` Phase 3) answers these rows.
 
 | Jobs | Could not do | What a recipe can do today |
@@ -274,7 +274,7 @@ user's own words were marked AI_TEXT again (c168).
 | c066 | the helper had overwritten its try-1 draft before saving it, so `try1.vcl` was rebuilt from its own first draft and `try1.txt` is the real check output of that rebuilt file (it reproduces the same V253), so the repair seed is faithful but reconstructed |
 | c071, c072 | `vclc mutate` prints four survivors; `mutate_report` in Python lists them all, and the corpus helpers need that to tell a real fixture gap from an equivalent (already noted by all six helpers of batches 1 and 2) |
 | all six helpers of batch 4 | a surviving mutant is printed as `line 120: 2 -> 3`: no OP text, no token when the line holds the number twice (`LASTCOL($ws, 1) + 1`), and no TASK name in a BUILD |
-| batch 4 | the helpers were given one command for the corpus gates (`gate.py`, kept outside the repo: layout, check, TESTs, build and lint, and the snapshot mutation score with every survivor listed), which answers the note of batches 1 to 3 that `vclc mutate` shows four; a `vclc gate` would give KRONOS and the next helpers the same |
+| batch 4 | the helpers were given one command for the corpus gates (`gate.py`, kept outside the repo: layout, check, TESTs, build and lint, and the snapshot mutation score with every survivor listed), which answers the note of batches 1 to 3 that `vclc mutate` shows four; a `vclc gate` would give ATHENA and the next helpers the same |
 | c082, c083, c088, c090, c092 | the gates pass with a catchable mutant left (the floor is 90%): six tries "passed but weak"; this batch's helpers were told to read every survivor and close the real ones, which cost five pairs one or two more tries and left no known fixture gap |
 | c074, c076, c078, c080, c082 | a FIXTURE data mistake stops at the formatter (`vclc fmt`), reads like a layout problem, gives the column but no line, one problem at a time, and comes before any check or TEST: c074 lost two of its three tries this way (see c060) |
 | c081 | V055 names the FIXTURE line but not the TEST that made the sheet count as rebuilt |

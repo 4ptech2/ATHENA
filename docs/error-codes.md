@@ -352,7 +352,7 @@ message, `{...}` stands for the part that varies.
 | V341 | error | read= is VCL 0.7: start the spec with 'VCL 0.7' to use it | validator.py |
 | V342 | error | read={test.read} is the TEST's own workbook: read= names a second FIXTURE file | validator.py |
 | V343 | error | TEST reads {test.read}, but no FIXTURE line builds it | validator.py |
-| V344 | error | KRONOS Offline only: a TEST reads a second workbook (read=), so no macro is made for this spec until macros may open a second workbook (D36, D114) | validator.py |
+| V344 | error | ATHENA Offline only: a TEST reads a second workbook (read=), so no macro is made for this spec until macros may open a second workbook (D36, D114) | validator.py |
 | V345 | error | ${decl.name} is the workbook the TEST reads (read={test.read}): it is read-only, so no MODIFIES line may name it | validator.py |
 | V346 | error | DOCUMENT is VCL 0.7: start the spec with 'VCL 0.7' to use it | vcl_document.py |
 | V347 | error | missing NAME: the DOCUMENT's name, PascalCase (FillEstimateSheet) | vcl_document.py |
@@ -397,7 +397,7 @@ message, `{...}` stands for the part that varies.
 | V386 | error | FIELD_TEXT({f}): {f} has no FIELD line | vcl_document.py |
 | V387 | error | SECTION_COUNT({s}): the template has no section {s} | vcl_document.py |
 | V388 | error | no TEST checks ERROR_COUNT = 0 (rule 5) | vcl_document.py |
-| V389 | error | KRONOS Offline only: a DOCUMENT fills a Word file in KRONOS Offline; no macro is made (D115) | vcl_document.py |
+| V389 | error | ATHENA Offline only: a DOCUMENT fills a Word file in ATHENA Offline; no macro is made (D115) | vcl_document.py |
 | V390 | error | TEST passes '{value}' for ${decl.name}, a {decl.type}: a sheet name in quotes is only for a Worksheet argument | validator.py |
 | V391 | error | a sheet name in quotes in a TEST call ('{value}') is VCL 0.7: start the spec with 'VCL 0.7' to use it | validator.py |
 | V392 | error | TEST passes '{v}' for ${d.name}: a sheet name in quotes is for a TASK's Worksheet argument, and a DOCUMENT takes none | vcl_document.py |
@@ -601,12 +601,12 @@ message, `{...}` stands for the part that varies.
 | R067 | error | TEST passes {v} for ${pname}: a DOCUMENT takes no Worksheet argument | vcl_interp.py |
 | R068 | error | TEST passes {v}, but {fixture} has no sheet {sheet_text(v)} | vcl_interp.py |
 
-## K: KRONOS engine
+## K: ATHENA engine
 
 | Code | Kind | Message | File |
 | --- | --- | --- | --- |
-| K001 | error | the reply has {len(blocks)} vcl code blocks: reply with exactly one (rule 1) | kronos_engine.py |
-| K002 | error | the vcl code block is empty: put the whole spec in it, or only # QUESTION: <one short question> | kronos_engine.py |
-| K003 | error | the reply has no vcl code block: reply with exactly one code block tagged vcl (rule 1) | kronos_engine.py |
-| K004 | error | this is a question, not a spec: KRONOS shows it to the person | kronos_engine.py |
-| K005 | error | Storage operation failed. Check the local folder, layout, links, permissions and budgets. | kronos_drive.py |
+| K001 | error | the reply has {len(blocks)} vcl code blocks: reply with exactly one (rule 1) | athena_engine.py |
+| K002 | error | the vcl code block is empty: put the whole spec in it, or only # QUESTION: <one short question> | athena_engine.py |
+| K003 | error | the reply has no vcl code block: reply with exactly one code block tagged vcl (rule 1) | athena_engine.py |
+| K004 | error | this is a question, not a spec: ATHENA shows it to the person | athena_engine.py |
+| K005 | error | Storage operation failed. Check the local folder, layout, links, permissions and budgets. | athena_drive.py |

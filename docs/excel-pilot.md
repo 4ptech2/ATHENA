@@ -9,14 +9,14 @@ Run this only when you choose; nothing waits for it. It takes about 15 minutes.
 
 **Why it's safe:**
 - It works in a new, empty workbook, with made-up data only.
-- It makes its own folders below `%TEMP%`, in a new folder named `KGC_KRONOS_SANDBOX_<date>_<n>`,
+- It makes its own folders below `%TEMP%`, in a new folder named `KGC_ATHENA_SANDBOX_<date>_<n>`,
   and never touches any other file or folder.
 - It never deletes anything.
 
 ## What you need
 
 - Excel 2016 with macros allowed (you confirmed they run on your PC). No Trust Center changes.
-- A browser with GitHub open on `4ptech1/KGC-KRONOS`, branch `main`.
+- A browser with GitHub open on `4ptech1/KGC-ATHENA`, branch `main`.
 - Three files from the repo:
   - `dist/forge_module.bas`: ForgeLib plus every generated macro
   - `dist/forge_selftest.bas`: the ForgeLib self-test
@@ -83,4 +83,4 @@ whether they agree. Any difference is a bug that Claude fixes.
 - The sandbox folders stay in `%TEMP%`, because VBA Forge never deletes anything. To remove them
   yourself:
   1. Press **Windows key + R**, type `%TEMP%` and press **Enter**.
-  2. Delete the folders whose names start with `KGC_KRONOS_SANDBOX_`.
+  2. Delete the folders whose names start with `KGC_ATHENA_SANDBOX_`.

@@ -1,6 +1,6 @@
-name: Build KRONOS Offline
+name: Build ATHENA Offline
 
-# D86 (docs/kronos-offline.md). KRONOS Offline is KRONOS in the browser with nothing installed: a zip with a
+# D86 (docs/athena-offline.md). ATHENA Offline is ATHENA in the browser with nothing installed: a zip with a
 # double-click launcher, three tiny local servers (Node.js, Python, Windows PowerShell) and a page that runs the
 # repo's toolchain through Pyodide. This workflow builds the zip and checks it, with every request outside
 # localhost blocked:
@@ -9,7 +9,7 @@ name: Build KRONOS Offline
 #   old browsers  the same page on Chromium 109 and Firefox 115, the last versions for Windows 7 and 8.1;
 #   powershell    on Windows: the launcher itself with no Node.js or Python, so it falls back to Windows PowerShell
 #                 (5.1 here; version 2 can't be run on GitHub's machines), and the page through each server;
-#   release       a manual run from main with "release" ticked publishes the zip as kronos-offline-v<N>.
+#   release       a manual run from main with "release" ticked publishes the zip as athena-offline-v<N>.
 
 on:
   pull_request:
@@ -21,7 +21,7 @@ on:
       - "vba/**"
       - "tests/test_offline.py"
       - "tests/offline_pyodide.js"
-      - "docs/kronos-offline.md"
+      - "docs/athena-offline.md"
       - "requirements.txt"
       - ".gitattributes"
       - ".github/workflows/build-offline.yml"
@@ -35,7 +35,7 @@ on:
       - "vba/**"
       - "tests/test_offline.py"
       - "tests/offline_pyodide.js"
-      - "docs/kronos-offline.md"
+      - "docs/athena-offline.md"
       - "requirements.txt"
       - ".gitattributes"
       - ".github/workflows/build-offline.yml"
@@ -66,7 +66,7 @@ jobs:
         run: python -m pip install --require-hashes -r requirements.txt -r packaging/offline_test/current.txt
       - name: Install Chromium for the page test
         run: python -m playwright install --with-deps chromium
-      - name: Build KRONOS Offline
+      - name: Build ATHENA Offline
         id: build
         run: |
           node --version
@@ -74,9 +74,9 @@ jobs:
           python -c "import json; i = json.load(open('build/offline/build-info.json')); print('version=%s' % i['version']); print('date=%s' % i['date']); print('zip=%s' % i['zip'])" >> "$GITHUB_OUTPUT"
       - name: The zip, the browser engine, the servers and the page, offline
         env:
-          KRONOS_OFFLINE_REQUIRED: "1"
-          KRONOS_OFFLINE_BUILD: build/offline
-          KRONOS_OFFLINE_SHOTS: build/shots
+          ATHENA_OFFLINE_REQUIRED: "1"
+          ATHENA_OFFLINE_BUILD: build/offline
+          ATHENA_OFFLINE_SHOTS: build/shots
         run: python -m unittest tests.test_offline -v
       - name: The handover checks, as the recipe writes them
         env:
@@ -84,14 +84,14 @@ jobs:
         run: |
           cd build/offline
           unzip -Z -1 "$ZIP"
-          file "KRONOS-Offline/Start KRONOS (Windows).bat" | tee /dev/stderr | grep -q "with CRLF line terminators"
-          grep -q 'param(\[string\]$AppFolder)' KRONOS-Offline/server/serve.ps1
-          grep -q 'function Open-Browser' KRONOS-Offline/server/serve.ps1
-          grep -qF '"%CD%\app"' "KRONOS-Offline/Start KRONOS (Windows).bat"
+          file "ATHENA-Offline/Start ATHENA (Windows).bat" | tee /dev/stderr | grep -q "with CRLF line terminators"
+          grep -q 'param(\[string\]$AppFolder)' ATHENA-Offline/server/serve.ps1
+          grep -q 'function Open-Browser' ATHENA-Offline/server/serve.ps1
+          grep -qF '"%CD%\app"' "ATHENA-Offline/Start ATHENA (Windows).bat"
           cat "$ZIP.sha256.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: KRONOS-Offline
+          name: ATHENA-Offline
           path: |
             build/offline/*.zip
             build/offline/*.sha256.txt
@@ -100,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: KRONOS-Offline-screenshots-chromium
+          name: ATHENA-Offline-screenshots-chromium
           path: build/shots
           if-no-files-found: ignore
 
@@ -143,20 +143,20 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.install.outputs.installed == 'yes'
         with:
-          name: KRONOS-Offline
+          name: ATHENA-Offline
           path: build/offline
       - name: The page on ${{ matrix.name }}, offline
         if: steps.install.outputs.installed == 'yes'
         env:
-          KRONOS_OFFLINE_REQUIRED: "1"
-          KRONOS_OFFLINE_BUILD: build/offline
-          KRONOS_OFFLINE_BROWSER: ${{ matrix.browser }}
-          KRONOS_OFFLINE_SHOTS: build/shots
+          ATHENA_OFFLINE_REQUIRED: "1"
+          ATHENA_OFFLINE_BUILD: build/offline
+          ATHENA_OFFLINE_BROWSER: ${{ matrix.browser }}
+          ATHENA_OFFLINE_SHOTS: build/shots
         run: python -m unittest tests.test_offline.InTheBrowser -v
       - uses: actions/upload-artifact@v4
         if: always() && steps.install.outputs.installed == 'yes'
         with:
-          name: KRONOS-Offline-screenshots-${{ matrix.browser }}-old
+          name: ATHENA-Offline-screenshots-${{ matrix.browser }}-old
           path: build/shots
           if-no-files-found: ignore
 
@@ -175,7 +175,7 @@ jobs:
         run: python -m playwright install chromium
       - uses: actions/download-artifact@v4
         with:
-          name: KRONOS-Offline
+          name: ATHENA-Offline
           path: build/offline
       - name: The launcher itself, with no Node.js or Python, falls back to Windows PowerShell
         shell: powershell
@@ -188,12 +188,12 @@ jobs:
           $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest's progress bar makes big downloads very slow in 5.1
           function Say([string]$words) { (Get-Date -Format 'HH:mm:ss') + "  " + $words }
           Expand-Archive -Path "build\offline\$env:ZIP" -DestinationPath fresh
-          Set-Location fresh\KRONOS-Offline
+          Set-Location fresh\ATHENA-Offline
           $empty = Join-Path $env:RUNNER_TEMP "nothing.txt"; Set-Content -Path $empty -Value ""
           $log = Join-Path $env:RUNNER_TEMP "launcher.txt"
           $saved = $env:Path
           $env:Path = "$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:SystemRoot\System32"   # no node, py or python
-          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', '"Start KRONOS (Windows).bat"' -PassThru -NoNewWindow `
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', '"Start ATHENA (Windows).bat"' -PassThru -NoNewWindow `
                  -RedirectStandardInput $empty -RedirectStandardOutput $log
           $env:Path = $saved
           $up = $false
@@ -227,18 +227,18 @@ jobs:
           }
           $said = Get-Content $log -Raw
           if ($said -notmatch "App folder:") { throw "the launcher did not use the PowerShell server" }
-          if ($said -notmatch "KRONOS Offline, version $env:VERSION, built $env:DATE") { throw "no version line" }
+          if ($said -notmatch "ATHENA Offline, version $env:VERSION, built $env:DATE") { throw "no version line" }
           if ($said -match "Exception|error") { throw "the PowerShell server printed an error" }
       - name: The servers and the page in Chromium on Windows, PowerShell included, offline
         env:
-          KRONOS_OFFLINE_REQUIRED: "1"
-          KRONOS_OFFLINE_BUILD: build/offline
-          KRONOS_OFFLINE_SHOTS: build/shots
+          ATHENA_OFFLINE_REQUIRED: "1"
+          ATHENA_OFFLINE_BUILD: build/offline
+          ATHENA_OFFLINE_SHOTS: build/shots
         run: python -m unittest tests.test_offline.Serving tests.test_offline.InTheBrowser -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: KRONOS-Offline-screenshots-windows
+          name: ATHENA-Offline-screenshots-windows
           path: build/shots
           if-no-files-found: ignore
 
@@ -251,7 +251,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: KRONOS-Offline
+          name: ATHENA-Offline
           path: out
       - name: Publish the release
         env:
@@ -262,24 +262,24 @@ jobs:
         run: |
           sha=$(cut -d' ' -f1 "out/${ZIP}.sha256.txt")
           cat > notes.md <<NOTES
-          KGC KRONOS in the browser, with nothing installed. This is version ${VERSION}, built ${DATE}.
+          ATHENA in the browser, with nothing installed. This is version ${VERSION}, built ${DATE}.
 
           **Download ${ZIP} below**, then:
           1. Close the black window if it's open.
-          2. Delete the old KRONOS-Offline folder.
+          2. Delete the old ATHENA-Offline folder.
           3. Right-click the zip, choose Extract All..., then Extract.
-          4. Double-click Start KRONOS (Windows).
+          4. Double-click Start ATHENA (Windows).
           5. If the browser doesn't open by itself, open Chrome, Edge or Firefox and type localhost:5181.
 
-          Internet Explorer can't show KRONOS. The page and its Python run on this computer only: nothing is sent
-          anywhere. The recipe is [docs/kronos-offline.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/kronos-offline.md).
+          Internet Explorer can't show ATHENA. The page and its Python run on this computer only: nothing is sent
+          anywhere. The recipe is [docs/athena-offline.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/athena-offline.md).
 
           - SHA-256: \`${sha}\`
           - Built by GitHub Actions from commit ${GITHUB_SHA}, and checked before this release: the zip's files and
             line endings, the browser engine against normal Python, the page offline in Chromium (and in Chromium 109
             and Firefox 115 where they could be installed), and the launcher's PowerShell server on Windows.
           NOTES
-          # --latest=false: GitHub's "Latest" badge stays on the newest KGC KRONOS (KRONOS.exe) release, which
-          # docs/kronos-app-guide.md sends people to; every handover gives this release's own link.
-          gh release create "kronos-offline-v${VERSION}" "out/${ZIP}" "out/${ZIP}.sha256.txt" --latest=false \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "KRONOS Offline ${VERSION}" --notes-file notes.md
+          # --latest=false: GitHub's "Latest" badge stays on the newest ATHENA (ATHENA.exe) release, which
+          # docs/athena-app-guide.md sends people to; every handover gives this release's own link.
+          gh release create "athena-offline-v${VERSION}" "out/${ZIP}" "out/${ZIP}.sha256.txt" --latest=false \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ATHENA Offline ${VERSION}" --notes-file notes.md

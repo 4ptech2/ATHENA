@@ -1,4 +1,4 @@
-"""KRONOS's recipe finder (compiler/kronos_finder.py, data/library.json; D129).
+"""ATHENA's recipe finder (compiler/athena_finder.py, data/library.json; D129).
 
 The library is our own proven recipes only, never the held-out items; search finds a request's own recipe when it is
 worded another way; adapt renames a recipe's columns to a workbook's only where it is sure, and the result is proven
@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 
-import kronos_finder as kf  # noqa: E402
+import athena_finder as kf  # noqa: E402
 from vcl_corpus import items  # noqa: E402
 
 TODAY = dt.date(2026, 11, 21)
@@ -27,7 +27,7 @@ class Library(unittest.TestCase):
 
     def test_the_committed_library_is_what_the_sources_give(self):
         self.assertEqual(kf.LIBRARY.read_text(encoding="utf-8"), kf.library_text(),
-                         "run python compiler/kronos_finder.py --build")
+                         "run python compiler/athena_finder.py --build")
 
     def test_it_holds_every_training_pair_and_the_demo_recipes(self):
         ids = {e["id"] for e in self.lib}
@@ -143,7 +143,7 @@ class Adapt(unittest.TestCase):
 
         class NotProven:
             ok = False
-        with mock.patch("kronos_engine.prove", return_value=NotProven()):
+        with mock.patch("athena_engine.prove", return_value=NotProven()):
             out = kf.adapt(self.c001, {"BOM": ["Part No", "Desc", "Required Qty"], "GRN": ["Part No", "Received Qty"]},
                            today=TODAY)
         self.assertFalse(out["ok"])
@@ -159,7 +159,7 @@ class Adapt(unittest.TestCase):
         """End to end: the demo register with two columns spelt another way; the adapted demo recipe makes the same
         changes on it that the original recipe makes on the original register."""
         import openpyxl
-        import kronos_book as kb
+        import athena_book as kb
         original = (ROOT / "docs" / "demo" / "NCR_Register_Demo.xlsx").read_bytes()
         wb = openpyxl.load_workbook(io.BytesIO(original))
         ws = wb["NCR Register"]
@@ -191,13 +191,13 @@ class Adapt(unittest.TestCase):
 
 class Bridge(unittest.TestCase):
     def test_the_page_calls(self):
-        import kronos_web
-        found = json.loads(kronos_web.find("highlight the open major NCRs", json.dumps({"NCR Register": ["NCR No"]})))
+        import athena_web
+        found = json.loads(athena_web.find("highlight the open major NCRs", json.dumps({"NCR Register": ["NCR No"]})))
         self.assertEqual(found["results"][0]["id"], "demo-1")
         self.assertIn("weak", found)
-        plan = json.loads(kronos_web.propose("c001", json.dumps({"BOM": ["Part No", "Desc", "Required Qty"]})))
+        plan = json.loads(athena_web.propose("c001", json.dumps({"BOM": ["Part No", "Desc", "Required Qty"]})))
         self.assertEqual([r["old"] for r in plan["renames"]], ["Description"])
-        done = json.loads(kronos_web.adapt("c001", json.dumps({"BOM": ["Part No", "Desc", "Required Qty"]}),
+        done = json.loads(athena_web.adapt("c001", json.dumps({"BOM": ["Part No", "Desc", "Required Qty"]}),
                                            json.dumps(["Description"]), TODAY.isoformat()))
         self.assertTrue(done["ok"])
         self.assertIn("B:Desc,", done["text"])   # c001 names Description only in its practice data

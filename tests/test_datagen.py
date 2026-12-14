@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 import vcl_datagen  # noqa: E402
 import vclc  # noqa: E402
-from kronos_engine import prove  # noqa: E402
+from athena_engine import prove  # noqa: E402
 from vcl_corpus import FLOOR, items  # noqa: E402
 from vcl_interp import run_tests  # noqa: E402
 from vcl_mutate import mutate_report  # noqa: E402

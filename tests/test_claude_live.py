@@ -1,5 +1,5 @@
-"""KRONOS against the real Claude Code CLI, installed and signed out (D147, as D80 did for Codex). Skipped unless
-KRONOS_LIVE_CLAUDE=1.
+"""ATHENA against the real Claude Code CLI, installed and signed out (D147, as D80 did for Codex). Skipped unless
+ATHENA_LIVE_CLAUDE=1.
 
 The Windows CI job in .github/workflows/build-exe.yml installs the pinned Claude Code CLI with npm (so it is
 claude.cmd, as on Boss's PC) and runs this file. Each test points Claude Code at an empty settings folder
@@ -17,24 +17,24 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "app"))
-from kronos_ai import AiError, ClaudeAI  # noqa: E402
-from kronos_controller import SIGN_IN, plain_error  # noqa: E402
+from athena_ai import AiError, ClaudeAI  # noqa: E402
+from athena_controller import SIGN_IN, plain_error  # noqa: E402
 
-LIVE = os.environ.get("KRONOS_LIVE_CLAUDE") == "1"
+LIVE = os.environ.get("ATHENA_LIVE_CLAUDE") == "1"
 REQUEST = [{"role": "user", "text": "In the Orders sheet, sort the rows by Order Date, newest first."}]
 
 
-@unittest.skipUnless(LIVE, "set KRONOS_LIVE_CLAUDE=1 with the Claude Code CLI installed")
+@unittest.skipUnless(LIVE, "set ATHENA_LIVE_CLAUDE=1 with the Claude Code CLI installed")
 class LiveClaude(unittest.TestCase):
     def setUp(self):
-        empty = tempfile.mkdtemp(prefix="kronos no account ")
+        empty = tempfile.mkdtemp(prefix="athena no account ")
         env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
         patcher = mock.patch.dict(os.environ, dict(env, CLAUDE_CONFIG_DIR=empty), clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def claude(self):
-        work = Path(tempfile.mkdtemp(prefix="kronos live ")) / "claude"   # a space, as in "Documents\KGC KRONOS"
+        work = Path(tempfile.mkdtemp(prefix="athena live ")) / "claude"   # a space, as in "Documents\ATHENA"
         return ClaudeAI(work, (ROOT / "vcl" / "orchestrator_prompt.txt").read_text(encoding="utf-8"))
 
     def test_it_is_found(self):

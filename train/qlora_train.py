@@ -1,6 +1,6 @@
 """QLoRA tuning of a small open model on the VCL dataset (D128; candidate B of D102, plan `docs/ai-plan.md`).
 
-    python train/qlora_train.py --base KRONOS\\models\\base\\<model> --data dist\\train --out KRONOS\\train\\runs\\<name>
+    python train/qlora_train.py --base ATHENA\\models\\base\\<model> --data dist\\train --out ATHENA\\train\\runs\\<name>
 
 CODE ONLY BEFORE MARCH 2027. It has never been run: no model is downloaded, loaded or trained before the new PC
 arrives (CLAUDE.md). Without `--go` it only prints the plan and checks everything it can check without a graphics card
@@ -11,7 +11,7 @@ What it does with `--go`:
 1. checks the dataset (`train/make_dataset.py` wrote it): its files match the manifest's SHA-256, its prompt is the
    prompt in `train/prompts.py` today, and no held-out item (`data/eval`) is in it;
 2. refuses an output folder inside the repo (weights and checkpoints never go into the repo, D91) and a drive that
-   would fall below its 30 GB reserve (`docs/kronos-storage-plan.md`);
+   would fall below its 30 GB reserve (`docs/athena-storage-plan.md`);
 3. loads the base model in 4-bit (NF4, double quantisation), adds LoRA adapters to every linear layer and trains them
    with the model's own chat template, the loss on the recipe only (the prompt is masked), never on the prompt;
 4. skips, and counts, an example longer than `--max-seq-len` tokens: a recipe cut short would teach the wrong ending;
@@ -49,9 +49,9 @@ class TrainError(Exception):
 
 @dataclasses.dataclass
 class Config:
-    base: str                        # the base model's folder (KRONOS\models\base\<model>)
+    base: str                        # the base model's folder (ATHENA\models\base\<model>)
     data: str                        # the folder make_dataset.py wrote
-    out: str                         # this run's folder (KRONOS\train\runs\<name>)
+    out: str                         # this run's folder (ATHENA\train\runs\<name>)
     max_seq_len: int = 8192          # tokens; 24 GB card. Use 4096 on 16 GB (more examples are skipped)
     epochs: float = 3.0
     learning_rate: float = 2e-4

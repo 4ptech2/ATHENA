@@ -201,7 +201,7 @@ class AddingAndExporting(unittest.TestCase):
 
     REQUEST = "Delete every cancelled order, then sort what is left by order date, newest first."
 
-    def test_a_recipe_only_kronos_offline_runs_is_stored_without_vba(self):   # D137: Word, and two workbooks
+    def test_a_recipe_only_athena_offline_runs_is_stored_without_vba(self):   # D137: Word, and two workbooks
         for item, name, family, registers in (("c901", "doc_estimate.vcl", "documents", ["estimate_sheet", "estimation"]),
                                               ("c902", "wps_from_wps.vcl", "documents", ["wps"])):
             with self.subTest(recipe=name):

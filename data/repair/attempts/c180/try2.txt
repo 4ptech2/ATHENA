@@ -1,1 +1,1 @@
-PASS (81 of 81 deliberate bugs caught); notes: V389: KRONOS Offline only: a DOCUMENT fills a Word file in KRONOS Offline; no macro is made (D115)
+PASS (81 of 81 deliberate bugs caught); notes: V389: ATHENA Offline only: a DOCUMENT fills a Word file in ATHENA Offline; no macro is made (D115)

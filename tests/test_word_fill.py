@@ -1,6 +1,6 @@
-"""KRONOS Offline version 6, part 6d (D121): a DOCUMENT recipe fills the person's own Word template.
+"""ATHENA Offline version 6, part 6d (D121): a DOCUMENT recipe fills the person's own Word template.
 
-kronos_book.fill_document proves the recipe as KRONOS Offline proves it (D118), reads the workbook it takes (if any) as
+athena_book.fill_document proves the recipe as ATHENA Offline proves it (D118), reads the workbook it takes (if any) as
 Excel last saved it, and fills the uploaded .docx with the interpreter's meaning of its FIELD, REPEAT and KEEP lines
 (vcl_interp.doc_plan, vcl_docx.fill): the very file its TESTs check. A formula with no saved value stops the fill in
 words, never guessed. Neither the template nor the workbook is ever changed.
@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "vcl"))
 
-import kronos_book as kb  # noqa: E402
-import kronos_web  # noqa: E402
+import athena_book as kb  # noqa: E402
+import athena_web  # noqa: E402
 from vcl_interp import run_tests  # noqa: E402
 
 TODAY = dt.date(2026, 11, 20)
@@ -102,14 +102,14 @@ class FromAWorkbook(unittest.TestCase):
 
 
 class Refused(unittest.TestCase):
-    def test_what_kronos_will_not_fill(self):
+    def test_what_athena_will_not_fill(self):
         cases = [((PROPOSAL, PROPOSAL_DOCX, "Proposal.doc"), "This is an old .doc file. In Word choose File, Save As, and "
                   "save it as .docx; then choose that."),
-                 ((PROPOSAL, PROPOSAL_DOCX, "Proposal.pdf"), "KRONOS fills Word templates saved as .docx."),
+                 ((PROPOSAL, PROPOSAL_DOCX, "Proposal.pdf"), "ATHENA fills Word templates saved as .docx."),
                  ((PROPOSAL, b"not a zip", "Proposal.docx"), "The template could not be filled: this is not a Word .docx file"),
                  ((TASK, PROPOSAL_DOCX, "Proposal.docx"), "This recipe changes a workbook; it fills no Word document."),
                  ((PROPOSAL.replace("TEMPLATE proposal_template.docx", "TEMPLATE nothing_here.docx"), PROPOSAL_DOCX,
-                   "Proposal.docx"), "This recipe isn't proven, so KRONOS won't fill your template with it.")]
+                   "Proposal.docx"), "This recipe isn't proven, so ATHENA won't fill your template with it.")]
         for (text, template, name), words in cases:
             with self.subTest(name=name, words=words):
                 result, out = kb.fill_document(text, template, name, {"sour": "FALSE"}, TODAY)
@@ -125,13 +125,13 @@ class Refused(unittest.TestCase):
 
 class ThePage(unittest.TestCase):
     def test_the_bridge_gives_the_same(self):
-        text, data = kronos_web.fill_document(ESTIMATE, ESTIMATE_DOCX, "Estimate.docx", json.dumps({"estNo": "X"}), TODAY,
+        text, data = athena_web.fill_document(ESTIMATE, ESTIMATE_DOCX, "Estimate.docx", json.dumps({"estNo": "X"}), TODAY,
                                               ESTIMATION, "E-9100.xlsx")
         want, out = kb.fill_document(ESTIMATE, ESTIMATE_DOCX, "Estimate.docx", {"estNo": "X"}, TODAY,
                                      book=(ESTIMATION, "E-9100.xlsx"))
-        self.assertEqual(text, kronos_web.canonical(want))
+        self.assertEqual(text, athena_web.canonical(want))
         self.assertEqual(data, out)
-        self.assertEqual([a["name"] for a in json.loads(kronos_web.arguments(PROPOSAL))["args"]],
+        self.assertEqual([a["name"] for a in json.loads(athena_web.arguments(PROPOSAL))["args"]],
                          ["proposalNo", "onDate", "sour"])
 
 

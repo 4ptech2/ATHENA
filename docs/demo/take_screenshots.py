@@ -1,4 +1,4 @@
-"""Screenshots of KRONOS Offline running the three demo recipes, for the Word guide (D88).
+"""Screenshots of ATHENA Offline running the three demo recipes, for the Word guide (D88).
 
     python packaging/build_offline.py
     python docs/demo/take_screenshots.py [--browser <chromium executable>] [--out <folder>]
@@ -30,10 +30,10 @@ def main():
     ap.add_argument("--out", default=str(HERE / "shots"))
     args = ap.parse_args()
     info = json.loads((ROOT / "build" / "offline" / "build-info.json").read_text(encoding="utf-8"))
-    folder = Path(tempfile.mkdtemp(prefix="kronos demo "))
+    folder = Path(tempfile.mkdtemp(prefix="athena demo "))
     with zipfile.ZipFile(ROOT / "build" / "offline" / info["zip"]) as archive:
         archive.extractall(folder)
-    app = folder / "KRONOS-Offline"
+    app = folder / "ATHENA-Offline"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     log = open(folder / "server.log", "wb")

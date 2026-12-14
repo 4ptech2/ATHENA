@@ -1,15 +1,15 @@
 # KGC's engineering rules: the sheet for Boss to confirm (D133, E2)
 
-These are the only engineering rules KRONOS may use (`docs/engineering-knowledge-plan.md`). Each comes from a formula in
+These are the only engineering rules ATHENA may use (`docs/engineering-knowledge-plan.md`). Each comes from a formula in
 KGC's own samples (`samples/kgc/`, published by Boss, D106), with the worked example the sample itself gives: its
 inputs and the result Excel saved. Nothing here comes from an AI chat or from Claude's own knowledge (D132).
 
 **What Boss does:** read the table and reply **"confirmed"**, or name a row to correct. Rows marked **"needs your word"**
-are written in the samples only as words, not as a formula: KRONOS uses them only if Boss confirms them too.
+are written in the samples only as words, not as a formula: ATHENA uses them only if Boss confirms them too.
 
 After confirmation, each rule becomes a proven recipe (E3, E4) whose TESTs use invented look-alike values (tests never
 use the samples' own numbers, D105). Every worked example below was recomputed from its formula when this sheet was
-written, and each matches the result the sample saved. Every result KRONOS gives with these rules is
+written, and each matches the result the sample saved. Every result ATHENA gives with these rules is
 labelled preliminary, to be checked by a qualified engineer.
 
 ## Welding (WPS and PQR)

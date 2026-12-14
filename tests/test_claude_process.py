@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
-from kronos_ai import AiError, ClaudeAI  # noqa: E402
+from athena_ai import AiError, ClaudeAI  # noqa: E402
 
 WINDOWS = os.name == "nt"
 
@@ -74,7 +74,7 @@ def running(pid):
 
 class RealProcess(unittest.TestCase):
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp(prefix="kronos claude "))   # a space, as in "Documents\KGC KRONOS"
+        self.dir = Path(tempfile.mkdtemp(prefix="athena claude "))   # a space, as in "Documents\ATHENA"
         (self.dir / "stand_in.py").write_text(STAND_IN, encoding="utf-8")
         if WINDOWS:
             self.program = self.dir / "claude.cmd"

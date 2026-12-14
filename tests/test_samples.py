@@ -1,7 +1,7 @@
 """samples/kgc/ (D105, D106): Boss's real KGC samples, the one exception to the synthetic-only rule.
 
 The folder holds exactly the files its README lists, unchanged (SHA-256), and nothing that tests, specs, FIXTUREs,
-the corpus or KRONOS's code uses ever reads from it.
+the corpus or ATHENA's code uses ever reads from it.
 """
 import hashlib
 import re

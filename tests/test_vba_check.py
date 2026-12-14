@@ -36,9 +36,9 @@ class EverySpec(unittest.TestCase):
                 if out.skipped is not None:
                     skipped.append(name_of(path))
         self.assertGreaterEqual(proven, 165)   # every spec, example and corpus pair with TESTs on 19 Nov 2026
-        # build_example.vcl doesn't parse on purpose; a recipe only KRONOS Offline runs (a DOCUMENT, D115, or one whose
+        # build_example.vcl doesn't parse on purpose; a recipe only ATHENA Offline runs (a DOCUMENT, D115, or one whose
         # TEST reads a second workbook, D114) makes no VBA, so it is skipped too, and nothing else is
-        from kronos_engine import offline_only_spec
+        from athena_engine import offline_only_spec
         from vcl_parse import parse
         offline = sorted(name_of(p) for p in SPECS if p.name != "build_example.vcl"
                          and offline_only_spec(parse(p.read_text(encoding="utf-8"))[0]))

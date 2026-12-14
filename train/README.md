@@ -2,7 +2,7 @@
 
 Code only. Nothing here downloads, loads or runs a model, and no training starts before the new PC arrives in March 2027.
 The prepared datasets, the checkpoints and the weights never go into the repo; they live on the new PC's 300 GB, in
-`KRONOS\train` and `KRONOS\models` (D91). The plan is `docs/ai-plan.md`, "Stage C in detail".
+`ATHENA\train` and `ATHENA\models` (D91). The plan is `docs/ai-plan.md`, "Stage C in detail".
 
 | File | What it does | State |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ The prepared datasets, the checkpoints and the weights never go into the repo; t
 | `requirements-train.txt` | The libraries the last two need, on the new PC only | done |
 
 **The first things to do in March**, on the new PC: install the libraries and llama.cpp from the offline mirror, download
-a base model with IT's approval into `KRONOS\models\base`, run `python train/qlora_train.py ... --smoke --go` (24
+a base model with IT's approval into `ATHENA\models\base`, run `python train/qlora_train.py ... --smoke --go` (24
 examples, 10 steps: it proves the script and the card work), then the full run, then `export_model.py`, then score the
 model on the benchmark beside candidate A (D102).
 
@@ -33,7 +33,7 @@ training data: they score the meaning check (Claude's, D147).
 
 **CV-reader training inputs (KR-4, D162).** This kit currently builds VCL examples. For a future CV-reader dataset,
 include a field only with evidence of a match to that worker's populated master-list field or an explicit human
-correction of that field. Exclude machine-checked paths identified by `extraction.checkedBy` or `kronosChecked`.
+correction of that field. Exclude machine-checked paths identified by `extraction.checkedBy` or `athenaChecked` (`kronosChecked` in a record kept before the rename, D179).
 Saving a draft, marking it work-ready, or finding an empty master-list field does not qualify the reader's answer.
 Keep the source with each accepted value and omit fields of unknown origin.
 

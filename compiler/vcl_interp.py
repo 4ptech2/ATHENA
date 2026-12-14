@@ -1368,7 +1368,7 @@ def file_unchanged_problems(roots, before, after, stopped_at_pre, limit=5):
 
 
 def sandbox_length_problems(paths):
-    """D30: in Excel the sandbox root is longer than C:\\KRONOS_SANDBOX (up to EXCEL_SANDBOX_MAX
+    """D30: in Excel the sandbox root is longer than C:\\ATHENA_SANDBOX (up to EXCEL_SANDBOX_MAX
     characters), so a path below it is longer there too. A path whose Too long status could be
     different in Excel fails the TEST: it must be far over its limit or well under it."""
     found = []

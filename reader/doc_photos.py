@@ -228,7 +228,7 @@ def preview(workers, token):
     page = ["""<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:;
 style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>KRONOS | Choose photos</title>
+<title>ATHENA | Choose photos</title>
 <style>
 body{font:16px system-ui;margin:auto;max-width:1100px;background:#f4f7fa;color:#193149;padding:24px}
 header{position:sticky;top:0;background:#193149;color:white;padding:15px;z-index:1}

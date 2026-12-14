@@ -1,5 +1,5 @@
-/* KRONOS Offline (D86): BlueForce's look in plain CSS. Only what Chrome 109 and Firefox 115 have:
-   no CSS nesting, no :has(), no color-mix(). The values are BlueForce's (docs/kronos-offline.md, "The look"). */
+/* ATHENA Offline (D86): BlueForce's look in plain CSS. Only what Chrome 109 and Firefox 115 have:
+   no CSS nesting, no :has(), no color-mix(). The values are BlueForce's (docs/athena-offline.md, "The look"). */
 
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap;
   src: url("fonts/inter-latin-400-normal.woff2") format("woff2"); }

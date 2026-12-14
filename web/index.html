@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="kronos-drive" content="">
+<meta name="athena-drive" content="">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KGC KRONOS Offline</title>
+<title>ATHENA Offline</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 <script>
-  // A browser that can run KRONOS hides the "can't run" line at once (styles.css), so it never flashes while the
+  // A browser that can run ATHENA hides the "can't run" line at once (styles.css), so it never flashes while the
   // page loads; Internet Explorer has none of these and keeps it. Plain old JavaScript, so that it runs anywhere.
   if (window.WebAssembly && window.fetch && window.Worker) { document.documentElement.className = 'can-run'; }
 </script>
@@ -17,7 +17,7 @@
 <header class="topbar">
   <img class="logo" src="logo.svg" alt="" width="56" height="56">
   <div class="brand">
-    <div class="title">KGC KRONOS</div>
+    <div class="title">ATHENA</div>
     <div class="small">Offline</div>
   </div>
   <nav class="steps" id="steps" aria-label="Steps">
@@ -29,7 +29,7 @@
   <div class="small version" id="version">Version dev</div>
 </header>
 
-<p class="old-browser" id="old-browser">This browser can't run KRONOS. Open Chrome, Edge or Firefox and type localhost:5181.</p>
+<p class="old-browser" id="old-browser">This browser can't run ATHENA. Open Chrome, Edge or Firefox and type localhost:5181.</p>
 
 <main class="page">
   <p class="note" id="drive-note" role="status" hidden></p>
@@ -38,8 +38,8 @@
   <section id="step-ask" class="stepview" aria-label="Step 1, Ask">
     <section class="card" id="book-card" aria-labelledby="book-title">
       <h1 id="book-title">Your workbook (optional)</h1>
-      <p class="lead">Choose an Excel workbook and KRONOS can make a recipe's changes on a copy of it, which you download.
-        Your original stays unchanged on this computer. With local drive saving on, KRONOS keeps both versions.</p>
+      <p class="lead">Choose an Excel workbook and ATHENA can make a recipe's changes on a copy of it, which you download.
+        Your original stays unchanged on this computer. With local drive saving on, ATHENA keeps both versions.</p>
       <div class="buttons">
         <button type="button" id="choose-book">Choose a workbook…</button>
         <button type="button" id="remove-book" hidden>Remove the workbook</button>
@@ -51,7 +51,7 @@
         <div id="book-sheets"></div>
         <div class="warn" id="book-warn" hidden></div>
         <details class="more">
-          <summary>The description KRONOS gives the AI</summary>
+          <summary>The description ATHENA gives the AI</summary>
           <p class="muted small-gap">It holds the sheet names, the headings and the first rows of each sheet, so the
             AI uses your real names. You can change it.</p>
           <textarea id="book-text" class="box description" rows="10" spellcheck="false" autocomplete="off"></textarea>
@@ -61,8 +61,8 @@
 
     <section class="card" id="ask-card" aria-labelledby="ask-title">
       <h1 id="ask-title">Ask the AI</h1>
-      <p class="lead">Say in plain words what the macro should do. KRONOS gives you a message for your AI chat; you paste
-        the AI's reply back here, and KRONOS checks it.</p>
+      <p class="lead">Say in plain words what the macro should do. ATHENA gives you a message for your AI chat; you paste
+        the AI's reply back here, and ATHENA checks it.</p>
       <label class="label" for="request">What should the macro do?</label>
       <textarea id="request" class="box request" rows="4" spellcheck="true"></textarea>
       <ul class="tips" id="tips"></ul>
@@ -74,8 +74,8 @@
 
     <section class="card" id="find-card" aria-labelledby="find-title">
       <h1 id="find-title">Or find a proven recipe</h1>
-      <p class="lead">KRONOS keeps a library of recipes that were already checked and tested. Describe the job above, and
-        KRONOS shows the closest ones. It doesn't write anything new and needs no AI chat. Pick one, and KRONOS
+      <p class="lead">ATHENA keeps a library of recipes that were already checked and tested. Describe the job above, and
+        ATHENA shows the closest ones. It doesn't write anything new and needs no AI chat. Pick one, and ATHENA
         changes its column names to the ones in your workbook (you tick each change), then checks it again.</p>
       <div class="buttons"><button type="button" id="find-recipe">Find a proven recipe</button></div>
       <p class="note" id="find-note" hidden></p>
@@ -85,7 +85,7 @@
     <section class="card" id="file-card" aria-labelledby="file-title">
       <h1 id="file-title">Or open a recipe file</h1>
       <p class="lead">Already have a recipe? Open the file it is in: a .vcl, .txt or .md file, or a Word document (.docx).
-        KRONOS finds the recipes in it and checks them straight away.</p>
+        ATHENA finds the recipes in it and checks them straight away.</p>
       <div class="buttons">
         <button type="button" id="choose-recipes">Open a recipe file…</button>
         <button type="button" id="load-example">Try the practice example</button>

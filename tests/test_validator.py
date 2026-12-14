@@ -577,13 +577,13 @@ class RealSpecs(unittest.TestCase):
 
     def test_example_5_is_a_proven_document(self):
         # Example 5 (D116) is vcl/examples/example5_document.vcl: a DOCUMENT, valid but for its one warning
-        # (KRONOS Offline only), whose TESTs pass and catch every mutant.
+        # (ATHENA Offline only), whose TESTs pass and catch every mutant.
         prompt = read("vcl/orchestrator_prompt.txt")
         example = prompt[prompt.index("EXAMPLE 5"):prompt.index("FINAL CHECK")]
         spec = example[example.index("VCL 0.7"):]
         self.assertEqual(read("vcl/examples/example5_document.vcl").strip(), spec.strip())
         self.assertEqual([p.code for p in validate_text(spec) if p.severity == "error"], [])
-        self.assertEqual([p.message[:20] for p in validate_text(spec)], ["KRONOS Offline only:"])
+        self.assertEqual([p.message[:20] for p in validate_text(spec)], ["ATHENA Offline only:"])
         results = run_tests(spec)
         self.assertTrue(all(r.passed for r in results), [(r.line, r.failed) for r in results])
         caught, total, _ = mutate_report(spec, snapshot=True)
@@ -640,9 +640,9 @@ class RealSpecs(unittest.TestCase):
         self.assertEqual(sorted(called - known - {"INT", "NAME", "PRE_COUNTA", "PRE_COUNTIFS"}), [])
 
     def test_the_context_file_carries_the_same_reference_text(self):
-        # docs/kgc-kronos-context.md is what Boss gives other Claude chats; its Appendix A must
+        # docs/kgc-athena-context.md is what Boss gives other Claude chats; its Appendix A must
         # be spec.md's reference text, word for word.
-        spec, context = read("vcl/spec.md"), read("docs/kgc-kronos-context.md")
+        spec, context = read("vcl/spec.md"), read("docs/kgc-athena-context.md")
         for start, end in [("1.  Reply with exactly", "as shown under Layout, with no blank lines."),
                            ("TASK FORMAT", "the same spec always builds the same file.")]:
             pattern = re.escape(start) + r".*?" + re.escape(end)

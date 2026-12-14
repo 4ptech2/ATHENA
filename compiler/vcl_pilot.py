@@ -255,7 +255,7 @@ CLAUDE = {"entry": "ForgePilotRun", "done_words": "Pilot done", "stopped_words":
 def pilot_module(specs, words=CLAUDE):
     """One paste-ready module: ForgePilotRun for [(spec file name, spec text)], with its own
     private copies of the fixture builders, so nothing else but forge_module.bas is needed.
-    words names its macro and says where its results go (KRONOS's practice run uses its own, D81)."""
+    words names its macro and says where its results go (ATHENA's practice run uses its own, D81)."""
     procs, calls, builders, seen, sheets = [], [], [], {}, []
     for name, text in specs:
         proc, files = spec_procedure(name, text)

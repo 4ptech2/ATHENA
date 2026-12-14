@@ -10,7 +10,7 @@
     python reader/cv_read.py score DIR/drafts.json --key answers.json --split split.json --half tune --sure
                                                                                    the answers marked sure, by proof (D157)
     python reader/cv_read.py gate DIR/drafts.json --key answers.json --split split.json
-                                                       which field kinds KRONOS may check by itself (D158); exit 1 if one no longer qualifies
+                                                       which field kinds ATHENA may check by itself (D158); exit 1 if one no longer qualifies
 
 `--key` holds what is known about each worker (a master list); `--checked` holds BF CVs a person checked, one
 <worker>.json each ({"saved": <BF CV>, "mobile": "..."}): every field of them is scored (D150). `split` gives each
@@ -40,7 +40,7 @@ import cv_text  # noqa: E402
 import ocr_rapid  # noqa: E402
 
 REPO = HERE.parent
-ENGINE = "KRONOS CV reader"
+ENGINE = "ATHENA CV reader"
 CACHE_VERSION = 2   # raise it when cv_text reads or masks differently (2: turned upright, boxes, facts, kinds)
 
 
@@ -328,7 +328,7 @@ def gate_counts(drafts, key, halves):
 
 
 def gate_verdict(kind, by_half):
-    """"" when a kind may be checked by KRONOS: at least cv_checks.MIN_SURE answers sure on strong proof on each half and
+    """"" when a kind may be checked by ATHENA: at least cv_checks.MIN_SURE answers sure on strong proof on each half and
     none wrong. Otherwise why not, in plain words."""
     if any(wrong for _, wrong in by_half.values()):
         return "wrong answers"
@@ -338,29 +338,29 @@ def gate_verdict(kind, by_half):
 
 
 def gate(args):
-    """Prints, counts only, which field kinds qualify to be checked by KRONOS, and exits 1 when one that
+    """Prints, counts only, which field kinds qualify to be checked by ATHENA, and exits 1 when one that
     cv_checks.AUTO_KINDS names no longer does: run it after any change to the reader's rules."""
     drafts = json.loads(Path(args.drafts).read_text(encoding="utf-8"))
     key = json.loads(Path(args.key).read_text(encoding="utf-8"))
     halves = read_split(args.split)
     counts = gate_counts(drafts, key, halves)
-    print(f"A kind may be checked by KRONOS with at least {cv_checks.MIN_SURE} answers sure on strong proof on each "
+    print(f"A kind may be checked by ATHENA with at least {cv_checks.MIN_SURE} answers sure on strong proof on each "
           f"half, none wrong ({len(drafts)} CVs).")
     allowed, lost = [], []
     for kind, by_half in counts.items():
         why = gate_verdict(kind, by_half)
         shown = "; ".join(f"{half} {sure} sure, {wrong} wrong" for half, (sure, wrong) in by_half.items())
         print(f"  {kind}: {shown}: " + ("QUALIFIES" if not why else f"no, {why}")
-              + (" (checked by KRONOS today)" if kind in cv_checks.AUTO_KINDS else ""))
+              + (" (checked by ATHENA today)" if kind in cv_checks.AUTO_KINDS else ""))
         if not why:
             allowed.append(kind)
         if kind in cv_checks.AUTO_KINDS and why:
             lost.append(kind)
-    print("Checked by KRONOS today: " + (", ".join(cv_checks.AUTO_KINDS) or "nothing")
+    print("Checked by ATHENA today: " + (", ".join(cv_checks.AUTO_KINDS) or "nothing")
           + (f". NO LONGER QUALIFY: {', '.join(lost)}" if lost else ". All of them still qualify."))
     could = [k for k in allowed if k not in cv_checks.AUTO_KINDS]
     if could:
-        print(f"Qualify but not yet checked by KRONOS (a code change): {', '.join(could)}")
+        print(f"Qualify but not yet checked by ATHENA (a code change): {', '.join(could)}")
     return 1 if lost else 0
 
 
@@ -440,7 +440,7 @@ def _norm(path, value):
 
 def checked_rows(drafts, checked):
     """[(worker, path, expected, got, result)] for every filled field of every checked BF CV the reader drafted, but
-    not a field KRONOS checked itself (`kronosChecked`, D158): no person looked at it, so it is no known answer."""
+    not a field ATHENA checked itself (`athenaChecked`, D158): no person looked at it, so it is no known answer."""
     rows = []
     for worker, record in checked.items():
         draft = drafts.get(worker)
@@ -448,8 +448,9 @@ def checked_rows(drafts, checked):
         if not draft or not saved:
             continue
         cv, fields = draft.get("bfCv") or {}, draft["extraction"]["fields"]
-        by_kronos = set(record.get("kronosChecked") or [])
-        wanted = {p: value_at(saved, p) for p in field_paths(saved) if p not in NOT_SCORED and p not in by_kronos}
+        # "kronosChecked": the same list in a record kept before KRONOS was renamed ATHENA (D179)
+        by_athena = set(record.get("athenaChecked") or []) | set(record.get("kronosChecked") or [])
+        wanted = {p: value_at(saved, p) for p in field_paths(saved) if p not in NOT_SCORED and p not in by_athena}
         if saved.get("trade"):
             wanted["trade"] = saved["trade"]
         if record.get("mobile"):
@@ -543,7 +544,7 @@ def docs_score(args):
         try:
             out.mkdir(parents=True, exist_ok=True)
         except OSError:
-            sys.exit(f"{out} is not a folder KRONOS can write in.")
+            sys.exit(f"{out} is not a folder ATHENA can write in.")
     try:
         text = report(measure(Path(args.workbook), halves))
     except Refusal as error:
@@ -712,7 +713,7 @@ def main(argv=None):
     h = sub.add_parser("split")
     h.add_argument("drafts")
     h.add_argument("--out", required=True)
-    g = sub.add_parser("gate", help="which field kinds KRONOS may check by itself (D158), counts only")
+    g = sub.add_parser("gate", help="which field kinds ATHENA may check by itself (D158), counts only")
     g.add_argument("drafts")
     g.add_argument("--key", required=True)
     g.add_argument("--split", required=True)

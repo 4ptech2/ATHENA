@@ -3,23 +3,23 @@
     python reader/cv_service.py --data DIR [--root FOLDER ...] [--port 5185] [--allow-origin URL ...]
                                 [--token-file FILE] [--lang eng+hin] [--second auto|on|off]
 
-    GET  /health   {"ok": true, "api": 3, "engine": "KRONOS CV reader", "ocr": [...], "busy": false}
+    GET  /health   {"ok": true, "api": 3, "engine": "ATHENA CV reader", "ocr": [...], "busy": false}
     POST /read     {"worker": "<id>", "files": [{"path": "<a file under a --root>", "kind": "cv" | "other"},
                                                 {"name": "cv.pdf", "data": "<base64>", "kind": "cv"}],
                     "known": {"dateOfBirth": "1991-03-05", "aadhaarLast4": "0124"}}     ("known": optional, API 3)
                    -> {"worker", "bfCv", "mobile", "extraction", "files", "pageCount", "problems"}
     POST /checked  {"worker": "<id>", "saved": <BF CV>, "mobile": "...", "checked": <CheckedFields>,
-                    "kronosChecked": ["<path>", ...], ...}
+                    "athenaChecked": ["<path>", ...], ...}
                    -> {"kept": "<id>.json"}, in DIR/checked (or --checked), which `cv_read.py score --checked` reads;
-                   refused (400) when `checked` holds an entry by KRONOS: only what a person approved is kept here
+                   refused (400) when `checked` holds an entry by ATHENA: only what a person approved is kept here
     POST /fill/xlsx  {"sheets": [{"name", "columns", "rows"}]} -> {"data": "<base64 .xlsx>"}
     POST /fill/docx  {"template": "bf-cv", "fields", "tables", "keeps"} -> {"data": "<base64 .docx>"}
-                   (compiler/kronos_fill.py, D156: made in memory; nothing of the request is read from disk or kept)
+                   (compiler/athena_fill.py, D156: made in memory; nothing of the request is read from disk or kept)
 
 `extraction` is BlueForce's AiExtraction (apps/web/src/domain/aiExtraction.ts): at, engine, pagesRead, fields (a field
 path to "high", "low" or "missing"), proof (a "high" field's strong proof: documents-agree, check-digit or
-passport-lines; a "high" field with none rests on one label), checkedBy (D158: the fields KRONOS checked by itself, by
-path, each {"by": "KRONOS", "proof", "master": "agrees" | "silent"}; {} unless the request said what the master
+passport-lines; a "high" field with none rests on one label), checkedBy (D158: the fields ATHENA checked by itself, by
+path, each {"by": "ATHENA", "proof", "master": "agrees" | "silent"}; {} unless the request said what the master
 list holds, in "known") and unreadable. `bfCv` is null when no file could be read at all.
 
 It listens on 127.0.0.1 only: nothing on the network can reach it. A request must name this PC (Host), a browser page
@@ -51,13 +51,14 @@ import cv_text  # noqa: E402
 
 try:   # the Excel and Word copies need compiler/ and openpyxl beside the reader; reading works without them
     import openpyxl  # noqa: E402, F401
-    import kronos_fill  # noqa: E402
+    import athena_fill  # noqa: E402
 except ImportError:
-    kronos_fill = None
+    athena_fill = None
 
-API = 3   # 2: /fill/xlsx and /fill/docx; 3 (D158): "known" in /read, checkedBy in its answer, "kronosChecked" in /checked
-# Every call served, and the Reader method that answers it. docs/kronos-component.md (D178) lists the same calls as built;
-# tests/test_kronos_component.py keeps the two in step.
+API = 4   # 2: /fill/xlsx and /fill/docx; 3 (D158): "known" in /read, checkedBy in its answer, "kronosChecked" in /checked;
+          # 4 (D179, KRONOS renamed ATHENA): "athenaChecked", and checkedBy's "by" is "ATHENA" ("kronosChecked" still read)
+# Every call served, and the Reader method that answers it. docs/athena-component.md (D178) lists the same calls as built;
+# tests/test_athena_component.py keeps the two in step.
 GET_ROUTES = {"/health": "health"}
 POST_ROUTES = {"/read": "read", "/checked": "keep_checked", "/fill/xlsx": "fill_xlsx", "/fill/docx": "fill_docx"}
 PORT = 5185
@@ -65,7 +66,7 @@ MAX_BODY = 64 * 1024 * 1024     # bytes: a worker's files, sent as base64
 MAX_FILES = 40
 WORKER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 KINDS = ("cv", "other")
-KEPT_FROM_CHECK = ("saved", "mobile", "checked", "start", "startMobile", "fields", "kronosChecked")
+KEPT_FROM_CHECK = ("saved", "mobile", "checked", "start", "startMobile", "fields", "athenaChecked")
 MAX_KNOWN = 10         # entries in a request's "known"
 MAX_KNOWN_TEXT = 40    # characters in each of its values
 
@@ -81,15 +82,15 @@ def _validate_checked(checked):
         reviewer = entry["by"]
         if not isinstance(reviewer, str) or not reviewer.strip() or len(reviewer) > 80:
             raise Refused(400, "The reviewer must be nonempty text of at most 80 characters.")
-        if re.match(r"^[\W_]*kronos", reviewer, re.IGNORECASE):
-            raise Refused(400, "KRONOS checks must be listed separately in kronosChecked.")
+        if re.match(r"^[\W_]*(athena|kronos)", reviewer, re.IGNORECASE):   # KRONOS: the name before D179
+            raise Refused(400, "ATHENA checks must be listed separately in athenaChecked.")
         if not isinstance(entry["at"], str) or not isinstance(entry["changed"], bool):
             raise Refused(400, "A checked entry requires text for at and a boolean for changed.")
 
 
 def _known(body):
     """What the master list holds for this worker, from a request's "known" (D158): None when the request has none,
-    and then KRONOS checks nothing. Only the kinds cv_checks knows are kept; the rest is ignored. Never stored."""
+    and then ATHENA checks nothing. Only the kinds cv_checks knows are kept; the rest is ignored. Never stored."""
     known = body.get("known")
     if known is None:
         return None
@@ -138,14 +139,14 @@ class Reader:
     def health(self):
         ocr = (["Tesseract", "RapidOCR"] if self.rapid else ["Tesseract"]) if self.exe else []
         return {"ok": True, "api": API, "engine": cv_read.ENGINE, "ocr": ocr, "busy": self.lock.locked(),
-                "fill": ["xlsx", "docx"] if kronos_fill else []}
+                "fill": ["xlsx", "docx"] if athena_fill else []}
 
     def _filled(self, make, body):
-        if not kronos_fill:
+        if not athena_fill:
             raise Refused(501, "This copy of the reader makes no Excel or Word files.")
         try:
-            data = getattr(kronos_fill, make)(body)
-        except kronos_fill.FillError as error:
+            data = getattr(athena_fill, make)(body)
+        except athena_fill.FillError as error:
             raise Refused(400, str(error)) from None
         return {"data": base64.b64encode(data).decode("ascii")}
 
@@ -221,7 +222,7 @@ class Reader:
             for temporary, name in names.items():
                 text = text.replace(temporary, name)
             return text
-        extraction = {**draft["extraction"], "checkedBy": cv_checks.kronos_checks(draft, known)}
+        extraction = {**draft["extraction"], "checkedBy": cv_checks.athena_checks(draft, known)}
         return {"worker": worker, "bfCv": draft["bfCv"], "mobile": draft["mobile"], "extraction": extraction,
                 "files": [named(f) for f in draft["files"]], "pageCount": draft["pageCount"],
                 "problems": [named(p) for p in draft["problems"]]}
@@ -234,10 +235,14 @@ class Reader:
             raise Refused(400, "saved is the BF CV as the checker saved it.")
         if "checked" in body:
             _validate_checked(body["checked"])
-        by_kronos = body.get("kronosChecked")
-        if by_kronos is not None and not (isinstance(by_kronos, list) and len(by_kronos) <= 200
-                                          and all(isinstance(p, str) and len(p) <= 120 for p in by_kronos)):
-            raise Refused(400, "kronosChecked is a list of field paths.")
+        if "kronosChecked" in body:   # the name before D179, still read: these were never a person's checks
+            if "athenaChecked" in body:
+                raise Refused(400, "Send athenaChecked only (kronosChecked is its old name).")
+            body = {**{k: v for k, v in body.items() if k != "kronosChecked"}, "athenaChecked": body["kronosChecked"]}
+        by_athena = body.get("athenaChecked")
+        if by_athena is not None and not (isinstance(by_athena, list) and len(by_athena) <= 200
+                                          and all(isinstance(p, str) and len(p) <= 120 for p in by_athena)):
+            raise Refused(400, "athenaChecked is a list of field paths.")
         record = {"id": worker, "at": dt.datetime.now().isoformat(timespec="seconds"),
                   **_masked({key: body[key] for key in KEPT_FROM_CHECK if key in body})}
         target = self.checked / f"{worker}.json"
@@ -253,7 +258,7 @@ def handler(reader, origins=(), token=None, log=True):
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
-        server_version = f"KRONOS-CV-reader/{API}"
+        server_version = f"ATHENA-CV-reader/{API}"
 
         def log_message(self, fmt, *args):   # the method, path and status only: never what was read
             if log:
