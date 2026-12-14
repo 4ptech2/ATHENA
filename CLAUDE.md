@@ -295,8 +295,8 @@ language gaps, 1 too close to a held-out item). Claude's score on the 5 new held
 3 of 5 after 3 tries, 2 of 5 right and strong. Batch 9's prompt lessons are in hard rule 25 (D142; Boss pastes the prompt).
 KRONOS Offline version 8, a refresh with today's toolchain, prompt and library (D143), is published as the
 release `kronos-offline-v8` (main `3037f4d`, SHA-256 `d5578d88…`, D144). **For Boss: download version 8, then paste the
-prompt.** **KRONOS Offline version 9 is being built, part by part: History is done (D145); next the practice-run check, the
-corpus suggestion, Help, the meaning check (Claude's since D147).** The corpus takes
+prompt.** **KRONOS Offline version 9 is being built, part by part: History (D145) and the meaning check (D176) are done; next the
+practice-run check, the corpus suggestion and Help.** The corpus takes
 Word and two-workbook recipes (D137), and two small VCL 0.7 additions it needed are in (D138: a TEST passes a
 template sheet in quotes, `'Enq Summary'`; `REPEAT ... from=[]` removes a repeated part; Boss pastes the prompt again). The mutation scorer skips deliberate bugs
 that can change nothing in a Word recipe, and the benchmark scores Word jobs (D139).
@@ -320,7 +320,7 @@ model is written (a small coder model in 4-bit, kept to KRONOS's job by LoRA, a 
 meaning check on a proven recipe, Claude's since D147), and its code before March is done: the chat dataset (`train/make_dataset.py`: 1,935 examples,
 split by pair, held-out items guarded), VCL's grammar for the offline runner (`train/vcl.gbnf`: accepts all 154 recipes), the QLoRA
 tuning script and the 4-bit export (written and tested without a model, never run; a dry run unless `--go`; the first run in March
-is `--smoke`). Still to do before March: the benchmark (step 7), the meaning check in KRONOS Offline version 9 (in KRONOS.exe it is done, D175),
+is `--smoke`). Still to do before March: the benchmark (step 7); the meaning check is done in KRONOS.exe (D175) and in KRONOS Offline version 9 (D176),
 and the in-house glossary. The gaps in `docs/known-gaps.md` (D125) wait for Boss's go.
 
 Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):

@@ -141,6 +141,82 @@ class Wizard(unittest.TestCase):
         self.assertIn("Fill in ws", str(caught.exception))
 
 
+MATCH = "VERDICT: MATCH\nREASONS:\n- It deletes the cancelled orders and sorts the rest newest first.\n"
+MISMATCH = "VERDICT: MISMATCH\nREASONS:\n- The request asks for oldest first.\n"
+
+
+class Meaning(unittest.TestCase):   # the meaning check in KRONOS Offline (D176): KRONOS.exe's, by copy and paste
+    def setUp(self):
+        self.data = Path(tempfile.mkdtemp(prefix="kronos meaning "))
+        self.addCleanup(shutil.rmtree, self.data, True)
+        self.wizard = kw.Wizard(self.data / "browser", TODAY)
+
+    def proven(self, id="r1"):
+        self.wizard.ask(id, REQUEST)
+        self.assertEqual(self.wizard.paste(id, reply(EXAMPLE))["status"], "proven")
+
+    def test_the_same_message_as_kronos_exe(self):
+        fake = FakeAI([QUESTION, reply(EXAMPLE), MATCH])
+        exe = engine.Run(REQUEST, fake, self.data / "exe", TODAY)
+        exe.start()
+        self.assertEqual(exe.answer("The sheet is Orders."), "proven")
+        exe.check_meaning()
+        w = self.wizard
+        w.ask("r1", REQUEST)
+        w.paste("r1", QUESTION)
+        w.answer("r1", "The sheet is Orders.")
+        w.paste("r1", reply(EXAMPLE))
+        self.assertIsNone(w.view("r1")["meaning"])
+        self.assertTrue(w.view("r1")["can_check_meaning"])
+        self.assertEqual(w.meaning_message("r1"), fake.checked[0])   # byte for byte what KRONOS.exe sends Claude Code
+        view = w.meaning("r1", MATCH)
+        self.assertEqual(view["meaning"], exe.shown_meaning())
+        self.assertEqual((view["status"], view["best"]["number"]), ("proven", exe.proven().number))
+
+    def test_a_mismatch_or_an_unreadable_answer_changes_nothing(self):
+        self.proven()
+        before = self.wizard.view("r1")
+        for answer, verdict in ((MISMATCH, "MISMATCH"), ("Looks fine to me.", None)):
+            view = self.wizard.meaning("r1", answer)
+            self.assertEqual(view["meaning"]["verdict"], verdict)
+            self.assertEqual({k: v for k, v in view.items() if k != "meaning"},
+                             {k: v for k, v in before.items() if k != "meaning"})
+        self.assertTrue(self.wizard.view("r1")["meaning"]["problem"].startswith("the answer was not in the fixed format"))
+        saved = self.wizard.save("r1", {"ws": "Orders"})   # the person decides: it still saves
+        self.assertTrue(saved["bas"].startswith("Attribute VB_Name"))
+
+    def test_only_a_proven_request_is_checked(self):
+        w = self.wizard
+        w.ask("r1", REQUEST)   # waiting for the AI
+        w.recipe("f1", EXAMPLE, "a.vcl")   # proven, but from a file: there is no request to compare it with
+        w.ask("r2", REQUEST)
+        w.paste("r2", reply(BROKEN))
+        w.paste("r2", reply(BROKEN))
+        self.assertEqual(w.paste("r2", reply(BROKEN))["status"], "not_proven")
+        for id, words in (("r1", "Only a PROVEN recipe"), ("f1", "has no request"), ("r2", "Only a PROVEN recipe"),
+                          ("nope", "start it again")):
+            self.assertFalse(w.view(id)["can_check_meaning"]) if id != "nope" else None
+            for call in (lambda: w.meaning_message(id), lambda: w.meaning(id, MATCH)):
+                with self.subTest(id=id), self.assertRaises(kw.WizardError) as caught:
+                    call()
+                self.assertIn(words, str(caught.exception))
+        self.proven("r3")
+        with self.assertRaises(kw.WizardError) as caught:
+            w.meaning("r3", "   ")
+        self.assertIn("Paste the AI's whole answer", str(caught.exception))
+        self.assertIsNone(w.view("r3")["meaning"])
+
+    def test_a_new_recipe_hides_the_verdict_and_restore_keeps_it(self):
+        self.proven()
+        self.wizard.meaning("r1", MATCH)
+        actions = [["r1", "ask", REQUEST, None], ["r1", "paste", reply(EXAMPLE)], ["r1", "meaning", MATCH]]
+        again = kw.Wizard(self.data / "again", TODAY).restore(actions)
+        self.assertEqual(again["r1"]["meaning"]["verdict"], "MATCH")
+        self.assertEqual(again, {"r1": self.wizard.view("r1")})
+        self.wizard.runs["r1"].recheck(EXAMPLE)   # a new attempt of the same recipe
+        self.assertIsNone(self.wizard.view("r1")["meaning"])
+
+
 class Bridge(unittest.TestCase):
     def test_the_page_gets_canonical_json_and_words(self):
         folder = Path(tempfile.mkdtemp(prefix="kronos bridge "))
@@ -156,6 +232,10 @@ class Bridge(unittest.TestCase):
         self.assertEqual(view["status"], "proven")
         saved = json.loads(kronos_web.wizard_call("save", "r1", json.dumps([{"ws": "Orders"}])))
         self.assertTrue(saved["ok"] and saved["saved"]["bas"].startswith("Attribute VB_Name"))
+        text = json.loads(kronos_web.wizard_call("meaning_message", "r1", json.dumps([])))["text"]   # D176
+        self.assertTrue(text.startswith(engine.MEANING_PROMPT.read_text(encoding="utf-8").rstrip("\n")))
+        view = json.loads(kronos_web.wizard_call("meaning", "r1", json.dumps([MATCH])))["view"]
+        self.assertEqual(view["meaning"]["verdict"], "MATCH")
         words = json.loads(kronos_web.words())
         self.assertIn("Calibration", words["example"])
         self.assertEqual(len(words["prompt_sha256"]), 64)

@@ -14,6 +14,8 @@ would wait for Claude Code.
     wizard.answer(id, text)                 # the person's answer to the AI's question
     wizard.recipe(id, text, file)           # a recipe read from a file, proven with no AI
     wizard.send_problems(id)                # a recipe from a file that isn't proven goes to the AI with its problems
+    wizard.meaning_message(id)              # the meaning check to copy (D176): KRONOS.exe's message to Claude Code
+    wizard.meaning(id, answer)              # the AI's pasted verdict: MATCH or MISMATCH with reasons, advice only
     wizard.save(id, values)                 # the .bas, the practice run, the import steps
     wizard.view(id)                         # what the page shows
 
@@ -45,11 +47,18 @@ class PasteAI:
 
     def __init__(self):
         self.pending = None
+        self.pending_meaning = None   # the meaning check's pasted answer (D176)
 
     def ask(self, conversation):
         if self.pending is None:
             raise AiError(WAITING)
         text, self.pending = self.pending, None
+        return text
+
+    def ask_meaning(self, message):
+        if self.pending_meaning is None:
+            raise AiError(WAITING)
+        text, self.pending_meaning = self.pending_meaning, None
         return text
 
 
@@ -66,6 +75,7 @@ class Wizard:
         self.data = data
         self.today = dt.date.fromisoformat(today) if isinstance(today, str) else today
         self.runs = {}
+        self.from_files = set()   # runs whose recipe came from a file: no request to check its meaning against
 
     # ---------- starting ----------
 
@@ -79,6 +89,7 @@ class Wizard:
             raise WizardError("Write a little more: say which sheet, which columns, and what should change.")
         run = engine.Run(request_text(request, book), PasteAI(), self.data, self.today, progress=_progress(step), offline=True)
         self.runs[id] = run
+        self.from_files.discard(id)
         run.start()
         return self.view(id)
 
@@ -88,6 +99,7 @@ class Wizard:
         where = f" from {file}" if file else ""
         run = engine.Run(f"A recipe{where}: {title_of(text)}", PasteAI(), self.data, self.today, progress=_progress(step), offline=True)
         self.runs[id] = run
+        self.from_files.add(id)
         run.recheck(text)
         return self.view(id)
 
@@ -133,6 +145,31 @@ class Wizard:
             run.send_problems()
         except ValueError as ex:
             raise WizardError(str(ex)) from None
+        return self.view(id)
+
+    # ---------- the meaning check (D176, after D175) ----------
+
+    def _proven_request(self, id):
+        run = self._run(id)
+        if id in self.from_files:
+            raise WizardError("A recipe from a file has no request to compare it with, so it has no meaning check.")
+        if run.status != "proven" or run.proven() is None:
+            raise WizardError("Only a PROVEN recipe has its meaning checked.")
+        return run
+
+    def meaning_message(self, id):
+        """What the person copies into a new AI chat: exactly the message KRONOS.exe sends Claude Code."""
+        run = self._proven_request(id)
+        return engine.meaning_message(run.asked(), run.proven().proof)
+
+    def meaning(self, id, answer):
+        """The AI's pasted answer, read as KRONOS.exe reads Claude Code's: a verdict with reasons, or none. Advice
+        only: the recipe, its proof and its status stay as they are."""
+        run = self._proven_request(id)
+        if not answer.strip():
+            raise WizardError("Paste the AI's whole answer first.")
+        run.ai.pending_meaning = answer
+        run.check_meaning()
         return self.view(id)
 
     # ---------- saving ----------
@@ -185,7 +222,8 @@ class Wizard:
                "tries": run.turn_tries, "max_tries": engine.MAX_TRIES,
                "attempts": [{"number": a.number, "source": a.source, "words": engine.plain_result(a),
                              "proven": a.proof is not None and a.proof.ok} for a in run.attempts],
-               "best": None, "starter": None}
+               "best": None, "starter": None, "meaning": run.shown_meaning(),
+               "can_check_meaning": id not in self.from_files and run.status == "proven" and run.proven() is not None}
         if proof is not None:
             out["best"] = {"number": best.number, "proven": proof.ok, "kind": proof.kind, "name": proof.name,
                            "title": title_of(proof.spec), "spec": proof.spec, "summary": engine.summary(proof),
@@ -205,8 +243,9 @@ class Wizard:
 
     def restore(self, actions, step=None):
         """Rebuild every run from the page's actions, in order: [id, "ask", request, book] | [id, "recipe", text, file]
-        | [id, "paste", reply] | [id, "answer", text] | [id, "problems"]. Returns the views of the runs."""
-        self.runs = {}
+        | [id, "paste", reply] | [id, "answer", text] | [id, "problems"] | [id, "meaning", answer]. Returns the views of
+        the runs."""
+        self.runs, self.from_files = {}, set()
         for action in actions:
             id, kind, rest = action[0], action[1], action[2:]
             if kind == "ask":
@@ -219,6 +258,8 @@ class Wizard:
                 self.answer(id, rest[0], step)
             elif kind == "problems":
                 self.send_problems(id, step)
+            elif kind == "meaning":
+                self.meaning(id, rest[0])
         return {id: self.view(id) for id in self.runs}
 
 

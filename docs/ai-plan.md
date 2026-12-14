@@ -173,7 +173,7 @@ right recipe. That tells us how far a MATCH can be trusted.
    checker's score;
 3. the meaning check in KRONOS.exe (`kronos_engine.py`, `kronos_ai.py`, Review in `app/`), tested with the fake AI;
    done (D175: its own prompt `vcl/meaning_prompt.txt`, a strict `VERDICT:` and `REASONS:` format, advice only);
-4. the meaning check in KRONOS Offline, as part of version 9;
+4. the meaning check in KRONOS Offline, as part of version 9; done (D176: the same message, by copy and paste);
 5. the glossary and the shop-language requests;
 6. the training kit in `train/` (`train/README.md`), as code only. Done: the dataset export (D126), the grammar
    conversion (D127: `train/vcl.gbnf`, a GBNF grammar made from `vcl/grammar.lark`, accepted by every recipe in the repo

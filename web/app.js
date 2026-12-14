@@ -172,7 +172,7 @@
     const answer = await call({ type: 'wizard', action, wid, args }, words)
     if (!answer.json.ok) throw { message: answer.json.message, plain: true }
     if (answer.json.view) state.views[wid] = answer.json.view
-    if (['ask', 'recipe', 'paste', 'answer', 'problems'].indexOf(action) >= 0) state.actions.push([wid, action].concat(args))
+    if (['ask', 'recipe', 'paste', 'answer', 'problems', 'meaning'].indexOf(action) >= 0) state.actions.push([wid, action].concat(args))
     return answer.json
   }
 
@@ -803,6 +803,7 @@
       }
       card.appendChild(el('details', { class: 'more' }, [el('summary', {}, 'Show the recipe (advanced)'),
         el('pre', { class: 'recipe-text' }, best.spec)]))
+      if (view.can_check_meaning) meaningPanel(card, id, view)
     } else if (view.note) {
       card.appendChild(el('p', { class: 'details' }, view.note))
     }
@@ -827,6 +828,57 @@
     }
     card.appendChild(note)
     return card
+  }
+
+  // The meaning check (D176): KRONOS.exe's message, by copy and paste. Advice only: it changes nothing.
+  function meaningPanel(card, id, view) {
+    const note = `meaning-note-${id}`
+    const box = el('textarea', { class: 'box copy-box', rows: '8', readonly: 'readonly', hidden: 'hidden' })
+    const answer = el('textarea', { class: 'box reply', rows: '6', spellcheck: 'false', id: `meaning-answer-${id}` })
+    const copy = el('button', { type: 'button', class: 'copy-meaning' }, 'Copy the meaning check')
+    copy.addEventListener('click', async () => {
+      try {
+        copyText((await wizard('meaning_message', id, [])).text, box, note)
+      } catch (problem) {
+        say(note, problemText(problem))
+      }
+    })
+    const read = el('button', { type: 'button', class: 'read-meaning' }, 'Read the answer')
+    read.addEventListener('click', async () => {
+      if (!answer.value.trim()) {
+        say(note, 'Paste the AI\'s whole answer first.')
+        answer.focus()
+        return
+      }
+      try {
+        await wizard('meaning', id, [answer.value], 'Reading the answer')
+        renderReview()
+      } catch (problem) {
+        say(note, problemText(problem))
+      }
+    })
+    card.appendChild(el('h2', {}, 'Does it do what you meant? (optional)'))
+    card.appendChild(el('p', { class: 'details' }, 'KRONOS has proven that the recipe works. An AI can also read your ' +
+      'request and the recipe and say whether they match. Copy the message into a new AI chat (not the Orchestrator ' +
+      'project), then paste its whole answer here. The message holds your request, with any workbook description you ' +
+      'added, and the recipe, never a file. The answer is advice: it changes nothing, and you decide.'))
+    const meaning = view.meaning
+    if (meaning) {
+      const words = meaning.verdict === 'MATCH'
+        ? 'MATCH: the AI thinks the recipe does what you asked. This is advice only: the proof is what counts.'
+        : meaning.verdict === 'MISMATCH'
+          ? 'MISMATCH: the AI thinks the recipe may not do what you asked. Nothing was changed: read the reasons, then ' +
+            'save it anyway or change your request.'
+          : 'No verdict: the answer was not in the fixed format, so KRONOS did not use it. The recipe is still proven.'
+      card.appendChild(el('p', { class: `meaning-verdict ${meaning.verdict === 'MATCH' ? 'yes' : 'no'}`, id: `meaning-${id}` }, words))
+      if (meaning.reasons.length) card.appendChild(el('ul', { class: 'plain-list' }, meaning.reasons.map((r) => el('li', {}, r))))
+    }
+    card.appendChild(el('div', { class: 'buttons' }, copy))
+    card.appendChild(box)
+    card.appendChild(el('p', { class: 'note', id: note, hidden: 'hidden' }))
+    card.appendChild(el('label', { class: 'label', for: answer.id }, 'Paste the AI\'s whole answer'))
+    card.appendChild(answer)
+    card.appendChild(el('div', { class: 'buttons' }, read))
   }
 
   // ---------- 4 Save ----------
