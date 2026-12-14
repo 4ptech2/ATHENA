@@ -403,6 +403,9 @@ def _jpeg_render(path, pdfium):
     image = pdfium.PdfImage.new(document)
     image.load_jpeg(str(path), inline=True)
     width, height = image.get_px_size()
+    if width <= 0 or height <= 0:   # not a JPEG pdfium can measure: never enlarge a 0 x 0 picture (it ran out of memory)
+        document.close()
+        raise ValueError("pdfium could not measure this photo")
     page = document.new_page(width, height)
     image.set_matrix(pdfium.PdfMatrix().scale(width, height))
     page.insert_obj(image)
@@ -556,6 +559,12 @@ def read_file(path, exe=None, lang="eng", max_pages=MAX_PAGES, rapid=None):
     kind = path.suffix.lower()
     if kind not in SUPPORTED:
         raise ReadError(f"a {kind or 'nameless'} file is not read")
+    try:
+        empty = path.stat().st_size == 0
+    except OSError:   # a missing file fails where it is read, as before
+        empty = False
+    if empty:
+        raise ReadError("the file is empty")
     with tempfile.TemporaryDirectory(prefix="cvread-") as work:   # the page pictures are deleted at once
         if kind == ".docx":
             pages, count = [{"text": _docx_text(path), "source": "text", "confidence": 100}], 1

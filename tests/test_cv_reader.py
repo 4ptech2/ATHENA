@@ -566,6 +566,26 @@ class Files(unittest.TestCase):
         with self.assertRaises(cv_text.ReadError):
             cv_text.read_file("cv.exe")
 
+    def test_an_empty_file_is_refused_before_it_is_read(self):
+        # A received archive held a 0-byte photo (14 Dec 2026): pdfium gave it the size 0 x 0, the reader enlarged it
+        # 2,400 times, and docs-plan ran out of memory. An empty file of any kind is refused at once.
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("photo.jpg", "scan.jpeg", "cv.pdf", "cv.docx", "notes.txt", "card.png"):
+                path = Path(folder) / name
+                path.write_bytes(b"")
+                with self.subTest(name), self.assertRaises(cv_text.ReadError):
+                    cv_text.read_file(path)
+
+    @unittest.skipUnless(pypdfium2, "pypdfium2 is not installed")
+    def test_a_photo_pdfium_cannot_measure_is_never_drawn(self):
+        # Bytes that are not a JPEG also come out 0 x 0: the photo is not drawn (the reader then hands the file to
+        # Tesseract as it is) instead of being enlarged without limit.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "photo.jpg"
+            path.write_bytes(b"not a jpeg at all")
+            with self.assertRaises(ValueError):
+                cv_text._jpeg_render(path, pypdfium2)
+
     @unittest.skipUnless(pypdfium2, "pypdfium2 is not installed")
     def test_a_pdf_with_its_own_text(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1388,6 +1408,27 @@ class DocsPlan(unittest.TestCase):
             self.assertEqual(pages["C15"].value, "blank")
             totals = dict(list(summary.values)[1:])
             self.assertEqual((totals["Sources"], totals["Unreadable sources"], totals["Dropped blank pages"]), (2, 1, 1))
+
+    def test_an_empty_photo_is_an_unreadable_source_and_the_sheet_is_still_written(self):
+        import openpyxl
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cv, photo = root / "cv.pdf", root / "photo.jpg"
+            cv.write_bytes(text_pdf(CV.splitlines()))
+            photo.write_bytes(b"")
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"BFID-01-99999": [str(cv), str(photo)]}))
+            with patch.object(cv_read, "engines", return_value=(None, "eng", False)):
+                rc = cv_read.main(["docs-plan", "--manifest", str(manifest), "--out", str(root / "out"),
+                                   "--cache", str(root / "cache")])
+            self.assertEqual(rc, 1)
+            workbook, = (root / "out").glob("*.xlsx")
+            book = openpyxl.load_workbook(workbook)
+            self.addCleanup(book.close)
+            totals = dict(list(book.worksheets[2].values)[1:])
+            self.assertEqual((totals["Sources"], totals["Unreadable sources"]), (2, 1))
 
     def test_workbook_from_both_manifest_shapes(self):
         import openpyxl
