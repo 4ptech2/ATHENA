@@ -579,6 +579,9 @@ class UnderPyodide(unittest.TestCase):
                  ("wizard_call", ["paste", "r1", json.dumps([reply(BROKEN)])], True),
                  ("wizard_call", ["message", "r1", json.dumps([False])], False),
                  ("wizard_call", ["paste", "r1", json.dumps([reply(EXAMPLE)])], True),
+                 ("wizard_call", ["meaning_message", "r1", json.dumps([])], False),   # D176
+                 ("wizard_call", ["meaning", "r1", json.dumps(["VERDICT: MISMATCH\nREASONS:\n- It sorts newest first."])],
+                  False),
                  ("wizard_call", ["save", "r1", json.dumps([{"ws": "Orders"}])], False),
                  ("wizard_call", ["recipe", "f1", json.dumps([texts[2]["text"], "guide.docx"])], True),
                  ("wizard_call", ["save", "f1", json.dumps([{"ws": "NCR Register"}])], False),
