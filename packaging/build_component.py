@@ -198,6 +198,8 @@ def site_packages(python):
         if not (found[0] / "RECORD").is_file():
             raise Refused(f"{found[0].name} has no RECORD: the install cannot be checked")
         for rel, digest in _record(found[0]):
+            if not rel or "\\" in rel:
+                raise Refused(f"{name}: its RECORD has a name pip never writes: {rel!r}")
             parts = PurePosixPath(rel).parts
             if parts[0] == ".." or "__pycache__" in parts or rel == f"{found[0].name}/direct_url.json":
                 continue   # a program for Scripts\, a cache Python makes again, or where it was installed from

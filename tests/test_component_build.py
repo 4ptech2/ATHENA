@@ -269,7 +269,9 @@ class Build(unittest.TestCase):
         kept = record.read_bytes()
         for line, why in ((b"et_xmlfile/../../../evil.py,sha256=AAAA,1\n", "outside site-packages"),
                           (b"C:/evil.py,sha256=AAAA,1\n", "outside site-packages"),
-                          (b"et_xmlfile/__init__.py,,\n", "no hash")):
+                          (b"et_xmlfile/__init__.py,,\n", "no hash"),
+                          (b"et_xmlfile\\..\\..\\evil.py,sha256=AAAA,1\n", "never writes"),
+                          (b",sha256=AAAA,1\n", "never writes")):
             record.write_bytes(kept + line)
             with self.assertRaisesRegex(bc.Refused, why):
                 self.build()
@@ -338,6 +340,37 @@ class CheckHelpers(unittest.TestCase):
             self.assertEqual(cc.matches(athena, manifest), (["a.txt"], ["b.txt"]))
             self.assertTrue(cc.under(athena / "b.txt", athena))
             self.assertFalse(cc.under(Path(temp) / "athena-other" / "b.txt", athena))
+
+    def test_a_port_that_does_not_speak_http_is_not_the_service(self):
+        import socket
+        import threading
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+
+        def babble():
+            connection, _ = listener.accept()
+            connection.recv(1024)
+            connection.sendall(b"not http at all\r\n")
+            connection.close()
+
+        thread = threading.Thread(target=babble, daemon=True)
+        thread.start()
+        try:
+            self.assertIsNone(cc.ask(listener.getsockname()[1]))
+        finally:
+            thread.join(timeout=10)
+            listener.close()
+        self.assertIsNone(cc.ask(cc.free_port()))   # nothing at all on the port
+
+    def test_a_file_missing_from_the_commit_is_said_plainly(self):
+        if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True).returncode:
+            self.skipTest("not a git checkout")
+        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
+                              text=True).stdout.strip()
+        self.assertTrue(cc.committed(head, "tests/test_component_build.py"))
+        with self.assertRaisesRegex(cc.NotInCommit, "not in commit"):
+            cc.committed(head, "tests/no_such_test.py")
 
     def test_the_hidden_environment(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -117,7 +117,7 @@ def ask(port, token=None):
         answer = connection.getresponse()
         body = answer.read()
         return answer.status, (json.loads(body) if answer.status == 200 else None)
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):   # something that does not speak HTTP is not the service
         return None
 
 
@@ -132,10 +132,17 @@ def health(port, token, wait=30):
     return None
 
 
+class NotInCommit(Exception):
+    pass
+
+
 def committed(commit, name):
     """A file of the repo as it was at commit."""
-    return subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "show", f"{commit}:{name}"],
-                          capture_output=True, check=True).stdout
+    done = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "show", f"{commit}:{name}"],
+                          capture_output=True)
+    if done.returncode:
+        raise NotInCommit(f"{name} is not in commit {commit[:7]}, so this check cannot test that component")
+    return done.stdout
 
 
 def check(component, port=None, say=print):
@@ -158,15 +165,19 @@ def check(component, port=None, say=print):
         app = athena / "app"
         added = []
         commit = manifest["commit"]   # the tests and specs of the component's own commit, not today's checkout
-        for name in [f"tests/{n}" for n in TESTS] + list(BESIDE):
-            (app / name).parent.mkdir(parents=True, exist_ok=True)
-            (app / name).write_bytes(committed(commit, name))
-            added.append(f"app/{name}")
-        (temp / "specs").mkdir()
-        listing = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "--name-only", commit, "specs/"],
-                                 capture_output=True, text=True, check=True).stdout.split()
-        for name in (n for n in listing if n.endswith(".vcl")):
-            (temp / name).write_bytes(committed(commit, name))
+        try:
+            for name in [f"tests/{n}" for n in TESTS] + list(BESIDE):
+                (app / name).parent.mkdir(parents=True, exist_ok=True)
+                (app / name).write_bytes(committed(commit, name))
+                added.append(f"app/{name}")
+            (temp / "specs").mkdir()
+            listing = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "--name-only", commit, "specs/"],
+                                     capture_output=True, text=True).stdout.split()
+            for name in (n for n in listing if n.endswith(".vcl")):
+                (temp / name).write_bytes(committed(commit, name))
+        except NotInCommit as problem:
+            say(f"tests: {problem}")
+            return False
         env = hidden_env(temp)
         python = athena / "python" / "python.exe"
 
