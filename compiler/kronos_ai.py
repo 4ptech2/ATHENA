@@ -2,7 +2,8 @@
 
 Each adapter answers one question: ask(conversation) -> the AI's reply text. A conversation is a
 list of {"role": "user" | "assistant", "text": ...}, oldest first, and every call sends all of
-it, so nothing depends on the AI remembering an earlier call.
+it, so nothing depends on the AI remembering an earlier call. ask_meaning(message) sends one finished
+message instead, with no Orchestrator prompt: the meaning check, whose message the engine writes (D175).
 
   FakeAI    the tests' AI: replies from a script, and keeps every conversation it was sent
   ClaudeAI  the Claude Code CLI (`claude -p`), signed in with the person's Claude account
@@ -45,26 +46,37 @@ class AiError(Exception):
 
 
 class FakeAI:
-    """Replies from a script, in order. Every conversation it was sent is kept in `seen`. A reply may
-    be text, an exception to raise, or a function of the conversation (for the cancel tests)."""
+    """Replies from a script, in order. Every conversation it was sent is kept in `seen`, and every meaning
+    check's message in `checked`; both take the next reply. A reply may be text, an exception to raise, or a
+    function of the conversation or message (for the cancel tests)."""
 
     name = "fake"
 
     def __init__(self, replies):
         self.replies = list(replies)
-        self.seen = []
+        self.seen, self.checked = [], []
         self.cancel_event = threading.Event()
 
     def ask(self, conversation):
         if self.cancel_event.is_set():
             raise AiError("cancelled")
         self.seen.append([dict(m) for m in conversation])
-        if len(self.seen) > len(self.replies):
+        return self._next(conversation)
+
+    def ask_meaning(self, message):
+        if self.cancel_event.is_set():
+            raise AiError("cancelled")
+        self.checked.append(message)
+        return self._next(message)
+
+    def _next(self, sent):
+        used = len(self.seen) + len(self.checked)
+        if used > len(self.replies):
             raise AiError(f"the fake AI has only {len(self.replies)} replies")
-        reply = self.replies[len(self.seen) - 1]
+        reply = self.replies[used - 1]
         if isinstance(reply, Exception):
             raise reply
-        return reply(conversation) if callable(reply) else reply
+        return reply(sent) if callable(reply) else reply
 
     def ping(self):
         return "OK"
@@ -227,6 +239,11 @@ class ClaudeAI:
 
     def ask(self, conversation):
         return self._exec(render(self.prompt, conversation))
+
+    def ask_meaning(self, message):
+        """The meaning check (D175): one finished message, the engine's, with the same command line and no
+        Orchestrator prompt. Returns Claude's reply as it is; the engine reads the verdict."""
+        return self._exec(message)
 
     def ping(self):
         """One cheap call, with the same command line and no Orchestrator prompt: is Claude Code installed and

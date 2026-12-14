@@ -188,6 +188,12 @@ to Claude"). Cancel stops Claude Code and returns to the step it came from, with
   security changes, nothing outside the named sheets).
 - **How it was proven:** the checks and n of n tests; [Show the tests] (a table of what each test
   checks and its result); [Measure strength] (mutation) when Settings turns it on.
+- **Does it do what you meant? (optional, D175):** on a PROVEN recipe only, [Ask Claude to check the
+  meaning] sends Claude the request, the person's answers and changes, what the recipe changes and the
+  recipe (its own prompt, `vcl/meaning_prompt.txt`; never a file). Claude answers MATCH or MISMATCH with
+  reasons in a fixed format, and Review shows them as advice: a MISMATCH changes nothing, and the person
+  saves anyway or asks for a change. No reply, or one in another form, says the recipe is still proven.
+  While it runs, [Cancel] stops it and nothing else starts; it counts as one more call to Claude.
 - **Ask for a change:** a small box and [Send change]. It continues the conversation (rule 13)
   and comes back to Review.
 - [Next: Save the macro] works only when the recipe is PROVEN and the assumptions are ticked.

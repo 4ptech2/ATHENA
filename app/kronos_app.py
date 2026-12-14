@@ -412,6 +412,7 @@ class App:
         if proven and c.settings["show_recipe"]:
             ttk.Button(buttons, text="Show the recipe", command=self.open_recipe).pack(side="left", padx=8)
         if proven:
+            self.review_meaning = self.add_meaning(self.review_body)
             self.review_suggest = self.add_suggest(self.review_body)
         if tests:
             self.tests_table = self.build_tests_table(tests)
@@ -504,9 +505,9 @@ class App:
     def refresh_footer(self):
         c = self.c
         step = c.step
-        self.back_btn.configure(state="disabled" if c.working or step == "ask" else "normal")
+        self.back_btn.configure(state="disabled" if c.working or c.checking or step == "ask" else "normal")
         for button in self.header_btns:
-            button.configure(state="disabled" if c.working else "normal")
+            button.configure(state="disabled" if c.working or c.checking else "normal")
         if c.working:
             self.primary_btn.configure(text="Working...", state="disabled")
             return
@@ -521,11 +522,11 @@ class App:
             ok = all(not c.check_value(typ, var.get()) for typ, var in self.field_widgets.values())
             self.save_btn.configure(state="normal" if ok else "disabled")
         if step == "review":
-            self.change_btn.configure(state="normal")
+            self.change_btn.configure(state="disabled" if c.checking else "normal")
 
     def tick(self):
         events = self.c.poll()
-        if any(e["type"] in ("done", "failed") for e in events):
+        if any(e["type"] in ("done", "failed", "meaning") for e in events):   # a meaning check ends: redraw (D175)
             self.refresh()
         elif events or self.c.working:
             if self.c.working and self.shown_step is not self.working:
@@ -574,7 +575,7 @@ class App:
 
     def send_change(self):
         text = self.typed(self.change_box)
-        if text and not self.c.working and self.c.step == "review":
+        if text and not self.c.working and not self.c.checking and self.c.step == "review":
             self.c.change(text)
             self.change_box.delete("1.0", "end")
             self.refresh()
@@ -604,6 +605,51 @@ class App:
         self.root.clipboard_clear()
         practice = self.c.practice_steps()
         self.root.clipboard_append("\n".join(practice + ([""] if practice else []) + self.c.import_steps()))
+
+    # ---------- the meaning check (D175) ----------
+
+    def add_meaning(self, parent):
+        """Review's optional meaning check: what it is, its button, and the verdict with its reasons: (button, label)."""
+        c = self.c
+        ttk.Label(parent, text="Does it do what you meant? (optional)", style="Section.TLabel").pack(anchor="w",
+                                                                                                    pady=(12, 2))
+        self.label(parent, f"KRONOS has proven that the recipe works. {c.ai_title} can also read your request and the "
+                           "recipe and say whether they match. Only your words and the recipe are sent, never a file. "
+                           "The answer is advice: it changes nothing, and you decide.", wrap=840).pack(anchor="w")
+        row = ttk.Frame(parent, style="Panel.TFrame")
+        row.pack(anchor="w", fill="x", pady=(6, 0))
+        buttons = ttk.Frame(row, style="Panel.TFrame")
+        buttons.pack(anchor="w")
+        button = ttk.Button(buttons, text=f"Ask {c.ai_label} to check the meaning", command=self.check_meaning)
+        button.pack(side="left")
+        label = self.label(row, "", wrap=840)
+        label.pack(anchor="w", pady=(4, 0))
+        if c.checking:   # drawn again while it runs: say so, and offer Cancel
+            button.configure(state="disabled")
+            ttk.Button(buttons, text="Cancel", command=c.cancel).pack(side="left", padx=8)
+            label.configure(text=f"Asking {c.ai_label} whether the recipe does what you asked...",
+                            foreground=COLOURS["muted"])
+        else:
+            self.show_meaning(label)
+        return button, label
+
+    def show_meaning(self, label):
+        meaning = self.c.meaning()
+        if meaning is None:
+            label.configure(text="")
+            return
+        lines = [("\u2713  " if meaning["ok"] else "\u2717  ") + meaning["words"]]
+        lines += ["  -  " + reason for reason in meaning["reasons"]]
+        label.configure(text="\n".join(lines), foreground=COLOURS["ok"] if meaning["ok"] else COLOURS["note"])
+
+    def check_meaning(self):
+        """Start the check; tick() redraws Review when it ends, whatever step the window is on by then."""
+        try:
+            self.c.check_meaning()
+        except ValueError as exc:
+            self.review_meaning[1].configure(text=str(exc), foreground=COLOURS["note"])
+            return
+        self.refresh()
 
     # ---------- suggest for the corpus (D78) ----------
 
@@ -817,6 +863,15 @@ def smoke(app, out):
         need("VCL 0.7" in d.typed() and "Proven" in d.status.cget("text"), "the re-check was not proven")
         d.close()
 
+    def meaning_start():
+        app.check_meaning()
+        need(str(app.review_meaning[0].cget("state")) == "disabled", "the button stayed on during the check")
+
+    def meaning_done():
+        meaning = c.meaning()
+        need(meaning and meaning["verdict"] == "MATCH", f"the meaning check gave no MATCH: {meaning}")
+        need(c.banner == "proven" and c.step == "review", "the meaning check changed the run")
+
     def suggest_start():
         button, label = app.review_suggest
         app.suggest(label, button, ask=False)
@@ -859,6 +914,8 @@ def smoke(app, out):
             app.primary())),
         ("question", lambda: c.step == "question" and not c.working, lambda: (
             app.set_text(app.answer_box, "The sheet is called Orders."), app.primary())),
+        ("meaning", lambda: c.step == "review" and not c.working and c.banner == "proven", meaning_start),
+        ("meaning checked", lambda: not c.checking, meaning_done),
         ("review", lambda: c.step == "review" and not c.working and c.banner == "proven", lambda: (
             app.assumed.set(True), c.set_assumptions(True), app.primary())),
         ("save", lambda: c.step == "save", lambda: (
@@ -935,7 +992,8 @@ def run(args):
     out = {}
     if args.smoke:
         good = (ROOT / "vcl" / "examples" / "example1_rev3.vcl").read_text(encoding="utf-8")
-        ai = FakeAI(["```vcl\n# QUESTION: Which sheet holds the orders?\n```", f"```vcl\n{good}```"])
+        ai = FakeAI(["```vcl\n# QUESTION: Which sheet holds the orders?\n```", f"```vcl\n{good}```",
+                     "VERDICT: MATCH\nREASONS:\n- It deletes the cancelled orders and sorts the rest by date."])
         controller = Controller(Path(tempfile.mkdtemp()) / "KGC KRONOS", ai=ai, today=datetime.date(2026, 10, 21))
     else:
         from kronos_engine import default_data_folder
@@ -959,8 +1017,8 @@ def run(args):
     root.mainloop()
     if args.smoke:
         failed = f"FAILED after {out.get('done')}" + (f": {out['error']}" if out.get("error") else "")
-        emit("smoke: " + ("OK, all four steps, the saved module, a practice run, every dialog and a corpus candidate"
-                          if out.get("ok") else failed), args.log)
+        emit("smoke: " + ("OK, all four steps, the saved module, a practice run, every dialog and a corpus candidate, "
+                          "and a meaning check" if out.get("ok") else failed), args.log)
         return 0 if out.get("ok") else 1
     return 0
 

@@ -106,6 +106,8 @@ class Controller:
         self.testing, self.test_result = False, None   # Test Claude: (ok, words, details) when it is done
         self.checklist_items = None                    # start_checklist: [(item, ok, detail)] when it is done
         self.suggesting, self.suggest_result = False, None   # Suggest for the corpus: (ok, words) when done
+        self.checking, self.meaning_error = False, ""          # the meaning check (D175), on the worker thread
+        self._meaning_run = None                               # the run being checked, for Cancel
         self.asked = False            # Claude asked a question in this run (the step bar shows Questions)
         self.assumptions_ok = False   # the person ticked "I checked these assumptions"
         self.saved = None             # the path of the module the person saved
@@ -149,7 +151,7 @@ class Controller:
     def start_checklist(self):
         """Look for Claude on the worker thread: starting it can take seconds on a locked-down PC, and the window
         must not freeze (D77). checklist_items is [(item, ok, detail)] when it is done."""
-        if self.working or self.testing:
+        if self.working or self.testing or self.checking:
             raise ValueError("wait for the work to finish first")
         self.testing, self.checklist_items = True, None   # one call to the AI at a time
         if not self.threaded:
@@ -177,7 +179,7 @@ class Controller:
     def apply_settings(self, changes):
         """Check, save and apply settings (the Settings dialog's Save): all or none. The Claude time limit and
         command line reach the live adapter, so no restart is needed (D77)."""
-        if self.working or self.testing:
+        if self.working or self.testing or self.checking:
             raise ValueError("wait for the work to finish, or cancel it, before changing settings")
         changed = dict(self.settings, **changes)
         engine.check_settings(changed)
@@ -190,7 +192,7 @@ class Controller:
 
     def test_ai(self):
         """One cheap call to the AI, on the worker thread; test_result is (ok, words, details) when it is done."""
-        if self.working or self.testing:
+        if self.working or self.testing or self.checking:
             raise ValueError("wait for the work to finish first")
         self.testing, self.test_result = True, None
         if not self.threaded:
@@ -216,7 +218,7 @@ class Controller:
 
     def can_ask(self, text):
         return bool(self.checklist_done and not self.working and not self.testing and not self.suggesting
-                    and len(text.strip()) >= MIN_REQUEST)
+                    and not self.checking and len(text.strip()) >= MIN_REQUEST)
 
     def ask(self, text):
         """Step 1: a new request, so a new run."""
@@ -256,18 +258,27 @@ class Controller:
     def cancel(self):
         if self.working and self.run is not None:
             self.run.cancel()
+        elif self.checking and self._meaning_run is not None:   # the meaning check (D175)
+            self._meaning_run.cancel()
+
+    def _idle(self):
+        """Refuse before anything changes while a check runs on the worker thread (Test Claude, the checklist,
+        Suggest for the corpus, the meaning check)."""
+        if self.testing or self.suggesting or self.checking:
+            raise ValueError("wait for the check in progress to finish")
 
     def _need(self, step):
+        self._idle()
         if self.working or self.step != step or self.run is None:
             raise ValueError(f"not on the {step} step")
 
     def _start(self, work, origin):
+        if self.testing or self.suggesting or self.checking:
+            raise ValueError("wait for the check in progress to finish")
         if self.run is not None:
             self.run.ready()   # here, on the window's thread, so a Cancel pressed from now on is never lost
-        if self.testing or self.suggesting:
-            raise ValueError("wait for the check in progress to finish")
         self.working, self.origin, self.notice, self.notice_detail = True, origin, "", ""
-        self.suggest_result = None
+        self.suggest_result, self.meaning_error = None, ""
         self.lines, self.stage, self.started_at = [], "", time.monotonic()
         if not self.threaded:
             self._work(work)
@@ -299,6 +310,8 @@ class Controller:
                 self.testing, self.checklist_items = False, event["items"]
             elif event["type"] == "suggested":
                 self.suggesting, self.suggest_result = False, (event["ok"], event["words"])
+            elif event["type"] == "meaning":
+                self.checking, self.meaning_error, self._meaning_run = False, event["error"], None
             elif event["type"] == "tested":
                 self.testing, self.test_result = False, (event["ok"], event["words"], event["details"])
             elif event["type"] == "done":
@@ -352,10 +365,10 @@ class Controller:
         self.step = {"question": "ask", "review": "ask", "save": "review"}.get(self.step, self.step)
 
     def new_request(self):
-        if self.working:
+        if self.working or self.checking:
             raise ValueError("wait for the work to finish, or cancel it")
         self.run, self.step, self.notice, self.asked = None, "ask", "", False
-        self.suggest_result = None
+        self.suggest_result, self.meaning_error = None, ""
         self.assumptions_ok, self.saved, self.lines = False, None, []
         self.practice_result = None
 
@@ -402,13 +415,14 @@ class Controller:
                                                                     "changes": [], "warnings": []}
         return {"banner": self.banner, "note": self.run.note if self.run else "", "summary": words,
                 "tests": test_rows(proof) if proof else [], "tries": list(self.lines),
-                "strength": proof.strength if proof else None}
+                "strength": proof.strength if proof else None, "meaning": self.meaning()}
 
     def set_assumptions(self, ok):
         self.assumptions_ok = bool(ok)
 
     def can_save(self):
-        return self.step == "review" and not self.working and self.banner == "proven" and self.assumptions_ok
+        return (self.step == "review" and not self.working and not self.checking and self.banner == "proven"
+                and self.assumptions_ok)
 
     def go_save(self):
         if not self.can_save():
@@ -445,8 +459,8 @@ class Controller:
     def save(self, values, dest=None, practice=True):
         """Write the module (with its starter macro) to dest, or to the default place, and with practice its
         practice run beside it (D81); returns the path."""
-        if self.step != "save" or self.working:
-            raise ValueError("not on the Save step")
+        if self.step != "save" or self.working or self.checking:
+            raise ValueError("not on the Save step, or the meaning check is still running")
         fields = self.sheet_fields() or []
         wrong = [f"{name}: {problem}" for name, typ, hint in fields
                  for problem in [self.check_value(typ, values.get(name, ""))] if problem]
@@ -487,6 +501,8 @@ class Controller:
         """(ok, words, details) for what the person pasted from the sheet ForgePilot; kept as practice_result."""
         if not self.practice_file():
             raise ValueError("save the macro with its practice run first")
+        if self.checking:
+            raise ValueError("wait for the meaning check to finish")
         if not text.strip():
             return False, "Paste column A of the sheet ForgePilot first.", ""
         problems = self.run.check_practice(text)
@@ -521,6 +537,7 @@ class Controller:
                [(t.line, f"{m}{f' [{c}]' if c else ''}") for t in attempt.proof.failing for m, c in t.failed]
 
     def _need_recipe(self):
+        self._idle()
         if not self.settings["show_recipe"]:
             raise ValueError("turn on Show the recipe in Settings first")
         if self.working or self.run is None or self.step not in ("review", "save"):
@@ -548,7 +565,7 @@ class Controller:
 
     def can_suggest(self):
         return bool(self.run and self.run.proven() and self.step in ("review", "save") and not self.working
-                    and not self.testing and not self.suggesting)
+                    and not self.testing and not self.suggesting and not self.checking)
 
     def suggest(self, invented_data):
         """Offer the proven recipe as a corpus candidate, on the worker thread (measuring the tests' strength
@@ -575,6 +592,57 @@ class Controller:
         except Exception as exc:   # the window must hear about any failure
             ok, words = False, f"Something went wrong inside KRONOS: {type(exc).__name__}: {exc}"
         self.events.put({"type": "suggested", "ok": ok, "words": words})
+
+    # ---------- the meaning check (D175) ----------
+
+    def can_check_meaning(self):
+        return bool(self.run and self.run.status == "proven" and self.run.proven() and self.step in ("review", "save")
+                    and not self.working and not self.testing and not self.suggesting and not self.checking)
+
+    def check_meaning(self):
+        """Ask the AI whether the proven recipe does what the person asked, on the worker thread. It is advice: the
+        verdict changes nothing, and the person decides. meaning() says how it went once checking is False."""
+        if not self.can_check_meaning():
+            raise ValueError("there is no proven recipe to check")
+        run = self._meaning_run = self.run   # this run, whatever happens to self.run meanwhile
+        run.ready()   # a Cancel pressed during an earlier call must not stop this one
+        self.checking, self.meaning_error = True, ""
+        if not self.threaded:
+            self._check_meaning(run)
+            return
+        threading.Thread(target=self._check_meaning, args=(run,), daemon=True).start()
+
+    def _check_meaning(self, run):
+        try:
+            run.check_meaning()
+            error = ""
+        except Exception as exc:   # the window must hear about any failure
+            error = f"Something went wrong inside KRONOS: {type(exc).__name__}: {exc}"
+        self.events.put({"type": "meaning", "error": error})
+
+    def meaning(self):
+        """What Review shows of the meaning check of the recipe shown now: None before one, else {verdict, ok,
+        words, reasons}. ok is True only for a MATCH, and even then the proof is what counts."""
+        if self.meaning_error and not self.checking:
+            return {"verdict": None, "ok": False, "words": self.meaning_error, "reasons": []}
+        shown = self.run.shown_meaning() if self.run and not self.checking else None
+        if shown is None:
+            return None
+        name, title = self.ai_label, self.ai_title
+        if shown["verdict"] == "MATCH":
+            words = (f"{title} thinks the recipe does what you asked. This is advice only: the proof above is what "
+                     "counts, and you still check the assumptions.")
+        elif shown["verdict"] == "MISMATCH":
+            words = (f"{title} thinks the recipe may not do what you asked. Nothing was changed: read the reasons, "
+                     "then save it anyway or ask for a change.")
+        elif shown["problem"].startswith("the AI gave no reply"):
+            words = (f"No meaning check: {plain_error(shown['problem'])[0]} The recipe is still proven; the check is "
+                     "optional.")
+        else:
+            words = (f"No meaning check: {name}'s answer was not in the fixed format, so KRONOS did not use it. The "
+                     "recipe is still proven; the check is optional.")
+        return {"verdict": shown["verdict"], "ok": shown["verdict"] == "MATCH", "words": words,
+                "reasons": list(shown["reasons"])}
 
     # ---------- History ----------
 
@@ -604,6 +672,7 @@ class Controller:
         """A past run's shown attempt, proven again in a new run (no AI call), then Review."""
         if self.working:
             raise ValueError("wait for the work to finish, or cancel it")
+        self._idle()
         folder = self._run_folder(name)
         report = engine.read_report(folder) or {}
         spec = folder / f"attempt_{report.get('best')}.vcl"

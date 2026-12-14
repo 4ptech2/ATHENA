@@ -15,6 +15,8 @@ Every run gets a folder in the data folder, never in the repo (D69):
   <data>/runs/<date>_<time>_<short name>/  request.txt, conversation.jsonl, attempt_N.vcl,
                                            report.txt, report.json and the .bas
 --ai fake reads its replies from a JSON list of strings (--replies FILE), for tests and dry runs.
+Once a recipe is proven the person may ask for the meaning check (D175): Claude reads the request and the
+recipe and answers MATCH or MISMATCH with reasons. It is advice only and never changes the recipe.
 Exit code 0 when the spec is proven and the module saved, 1 otherwise.
 """
 import argparse
@@ -44,6 +46,8 @@ from vcl_parse import parse  # noqa: E402
 from vcl_pilot import check as pilot_check, pilot_module  # noqa: E402
 
 PROMPT = ROOT / "vcl" / "orchestrator_prompt.txt"
+MEANING_PROMPT = ROOT / "vcl" / "meaning_prompt.txt"   # the meaning check's own prompt (D175)
+MAX_REASONS, MAX_REASON = 5, 300   # a verdict's reasons: how many, and how long each may be
 MAX_TRIES = 3        # in each turn, the AI's first spec and 2 more tries (D68, D74)
 MAX_QUESTIONS = 3    # then the person puts the details in the request instead
 SPEC_NAME = "spec.vcl"   # the name the repair messages give the spec, as vclc prints a file
@@ -490,6 +494,53 @@ def practice_steps(module_file, practice_file):
             "practice run. KRONOS says whether Excel gave the same answers as its practice tests."]
 
 
+# ---------- the meaning check (D175) ----------
+
+@dataclass
+class Verdict:
+    kind: object         # "MATCH", "MISMATCH", or None when the answer was not a verdict
+    reasons: list = field(default_factory=list)
+    problem: str = ""    # why the answer was not a verdict
+
+
+def read_verdict(text):
+    """The AI's answer to the meaning check, read strictly: VERDICT: MATCH or VERDICT: MISMATCH, then REASONS:, then
+    1 to 5 lines that each start with "- ", and nothing else. Anything else is no verdict, never a guess."""
+    lines = [line.rstrip() for line in text.replace("\r\n", "\n").strip().split("\n")]
+
+    def no(why):
+        return Verdict(None, [], f"the answer was not in the fixed format: {why}")
+
+    first = re.fullmatch(r"VERDICT: (MATCH|MISMATCH)", lines[0])
+    if not first:
+        return no("it must start with VERDICT: MATCH or VERDICT: MISMATCH")
+    if len(lines) < 2 or lines[1] != "REASONS:":
+        return no("the second line must be REASONS:")
+    reasons = []
+    for line in lines[2:]:
+        reason = re.fullmatch(r"- (\S.*)", line)
+        if not reason:
+            return no("every reason must be one line that starts with '- '")
+        if len(reason[1]) > MAX_REASON:
+            return no(f"a reason is longer than {MAX_REASON} characters")
+        reasons.append(reason[1])
+    if not 1 <= len(reasons) <= MAX_REASONS:
+        return no(f"it must give 1 to {MAX_REASONS} reasons")
+    return Verdict(first[1], reasons, "")
+
+
+def meaning_message(asked, proof):
+    """The one message the meaning check sends: its own prompt, what the person asked (the request, then their
+    answers and changes), what the proven recipe changes, and the recipe. Never a file or a path (D69). A recipe the
+    person edited by hand, or brought back from History, goes to the AI here for the first time."""
+    changes = summary(proof)["changes"] or ["nothing in the workbook: it only reads"]
+    out = [MEANING_PROMPT.read_text(encoding="utf-8").rstrip("\n"), "", "THE REQUEST", asked[0]]
+    if asked[1:]:
+        out += ["", "WHAT THE PERSON ADDED"] + [f"- {text}" for text in asked[1:]]
+    out += ["", "WHAT THE RECIPE CHANGES"] + [f"- {change}" for change in changes] + ["", "THE RECIPE"]
+    return "\n".join(out) + "\n" + proof.spec
+
+
 # ---------- one run ----------
 
 @dataclass
@@ -539,6 +590,7 @@ class Run:
         self.cancelled = False
         self.module_file, self.macro = None, ""
         self.practice_file, self.practice_note, self.practice_check = None, "", None   # D81
+        self.meaning = None   # the latest meaning check: {attempt, verdict, reasons, problem} (D175)
         self._write("request.txt", self.request + "\n")
 
     def _new_folder(self, runs):
@@ -711,6 +763,41 @@ class Run:
         best = self.best()
         return best if best is not None and best.proof.ok else None
 
+    def asked(self):
+        """What the person asked, in their own words: the request, then their answers and changes. KRONOS's own
+        repair and fix messages are left out."""
+        return [self.request] + [m["text"] for m in self.messages
+                                 if m["role"] == "user" and m["kind"] in ("answer", "change")]
+
+    def check_meaning(self):
+        """The optional meaning check (D175): ask the AI whether the proven recipe does what the person asked.
+        Advice only: it changes no recipe, status or conversation, so a later turn never sends it back to the AI.
+        Returns self.meaning, {attempt, verdict ("MATCH", "MISMATCH" or None), reasons, problem}."""
+        attempt = self.proven()
+        if attempt is None or self.status != "proven":
+            raise ValueError("only a proven recipe has its meaning checked")
+        ask = getattr(self.ai, "ask_meaning", None)
+        if ask is None:
+            raise ValueError(f"the {self.ai.name} AI has no meaning check")
+        self.calls += 1   # an AI call like any other: the count the window shows includes it
+        try:
+            verdict = read_verdict(ask(meaning_message(self.asked(), attempt.proof)))
+        except AiError as exc:
+            verdict = Verdict(None, [], f"the AI gave no reply: {'cancelled' if self.cancelled else exc}")
+        if self.cancelled:   # Cancel while the AI answered: its answer is not used
+            verdict = Verdict(None, [], "the AI gave no reply: cancelled")
+        self.meaning = {"attempt": attempt.number, "verdict": verdict.kind, "reasons": list(verdict.reasons),
+                        "problem": verdict.problem}
+        self.save_report()
+        return self.meaning
+
+    def shown_meaning(self):
+        """The meaning check of the recipe shown now, or None: a verdict is about one attempt only."""
+        attempt = self.proven()
+        if self.meaning and attempt is not None and self.meaning["attempt"] == attempt.number:
+            return self.meaning
+        return None
+
     def starter_args(self):
         """The arguments the starter macro needs values for ([] for none, None when there is no starter)."""
         attempt = self.proven()
@@ -824,6 +911,11 @@ class Run:
             out += ["", f"What it does: {words['does']}"]
             out += ["What it assumes:"] + [f"  - {a}" for a in words["assumes"]] if words["assumes"] else []
             out += ["What it changes:"] + [f"  - {c}" for c in words["changes"]] if words["changes"] else []
+        meaning = self.shown_meaning()
+        if meaning is not None:
+            out += ["", f"Meaning check (advice only, attempt {meaning['attempt']}): "
+                    + (meaning["verdict"] or f"no verdict ({meaning['problem']})")]
+            out += [f"  - {reason}" for reason in meaning["reasons"]]
         for a in self.attempts:
             out += [""] + self.attempt_lines(a, a is best)
         if self.module_file:
@@ -881,7 +973,7 @@ class Run:
                 "today": self.today.isoformat() if self.today else None,
                 "best": best.number if best else None, "module": self.module_file,
                 "practice": self.practice_file.name if self.practice_file else None,
-                "practice_check": self.practice_check,
+                "practice_check": self.practice_check, "meaning": self.meaning,
                 "attempts": [attempt_json(a) for a in self.attempts]}
 
     def save_report(self):

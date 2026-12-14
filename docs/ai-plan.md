@@ -172,6 +172,7 @@ right recipe. That tells us how far a MATCH can be trusted.
 2. the benchmark, `vclc bench` (Stage A Phase 8, Boss's step 7), with Claude as the baseline (D136), then the
    checker's score;
 3. the meaning check in KRONOS.exe (`kronos_engine.py`, `kronos_ai.py`, Review in `app/`), tested with the fake AI;
+   done (D175: its own prompt `vcl/meaning_prompt.txt`, a strict `VERDICT:` and `REASONS:` format, advice only);
 4. the meaning check in KRONOS Offline, as part of version 9;
 5. the glossary and the shop-language requests;
 6. the training kit in `train/` (`train/README.md`), as code only. Done: the dataset export (D126), the grammar
