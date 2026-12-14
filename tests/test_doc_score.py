@@ -180,6 +180,37 @@ class DocScore(unittest.TestCase):
         text = doc_score.report(got)
         self.assertRegex(text, r"ID +none measured +target 98%")
 
+    def test_review_findings_waiting_pages_order_skip_and_a_second_run(self):
+        # An untouched row's mistyped Your pages is not read (docs-apply leaves the row waiting); pages in another
+        # order are the same pages; a skipped row's own pages count as decided; a second run never overwrites.
+        five = source(HELD, "secret-five.pdf", 5, [([1], "aadhaar", "high", ["aadhaar-number"]),
+                                                 ([2, 3], "bank", "medium", ["bank-words"]),
+                                                 ([4, 5], "other", "low", ["no-matching-signal"])])
+        edits = {(1, 0): (None, "9", None, None), (1, 1): ("Bank", "3, 2", None, None),
+                 (1, 2): (None, "4-5", "Yes", None)}
+        workbook = self.review([five], edits)
+        got = doc_score.measure(workbook, {})
+        held = got["halves"]["held"]
+        self.assertEqual(got["refused"], {"tune": 0, "held": 0})
+        self.assertEqual(held["waiting"], {"high": 1})
+        self.assertEqual(held["bands"], {"medium": {"reviewed": 1, "right": 1, "kind": 1, "pages": 1}})
+        self.assertEqual((held["skipped"], held["decided"], held["total"]), ({"low": 1}, 4, 5))
+        text = doc_score.report(got)
+        self.assertIn("1 document you left untouched is not measured", text)
+        split = self.split({})
+        out = self.root.parent / f"docs-score-out-{uuid.uuid4().hex}"
+        self.addCleanup(lambda: [p.unlink() for p in out.glob("*")] and out.rmdir() if out.exists() else None)
+        for _ in range(2):
+            self.assertEqual(self.run_cli("docs-score", str(workbook), "--split", str(split), "--out", str(out))[0], 0)
+        stem = f"docs-score-{dt.date.today().isoformat()}"
+        self.assertEqual(sorted(p.name for p in out.iterdir()), [f"{stem}-2.txt", f"{stem}.txt"])
+        broken = self.root / "broken.json"
+        broken.write_text("{not json", encoding="utf-8")
+        rc, text, err = self.run_cli("docs-score", str(workbook), "--split", str(broken))
+        self.assertEqual((rc, text), (1, ""))
+        self.assertIn("split", err)
+        self.assertNotIn("Traceback", err)
+
     def test_the_split_can_be_made_from_the_review_itself(self):
         workbook = self.review([S1, S2, S3])
         halves = self.root.parent / f"halves-{uuid.uuid4().hex}.json"

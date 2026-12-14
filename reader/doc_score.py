@@ -63,18 +63,19 @@ def _measure_source(info, rows, got):
         proposed = page_numbers(row[3], limit)
         doc = originals[tuple(proposed)]
         band = doc["confidence"]
+        skipped = str(skip or "").strip().lower() in SKIPPED
+        if not skipped and not kind:   # waiting: validated() reads nothing else in this row, so neither do we
+            got["waiting"][band] += 1
+            continue
         selected = proposed if pages in (None, "") else page_numbers(pages, limit)
-        if str(skip or "").strip().lower() in SKIPPED:
+        if skipped:
             got["skipped"][band] += 1
             decided.update(selected)
-            continue
-        if not kind:
-            got["waiting"][band] += 1
             continue
         code = kind_code(kind)
         for page in selected:
             truth[page] = code
-        right_kind, right_pages = code == doc["kind"], selected == proposed
+        right_kind, right_pages = code == doc["kind"], sorted(selected) == sorted(proposed)
         counts = got["bands"].setdefault(band, {"reviewed": 0, "right": 0, "kind": 0, "pages": 0})
         counts["reviewed"] += 1
         counts["kind"] += right_kind
@@ -84,6 +85,8 @@ def _measure_source(info, rows, got):
             got["recorded"][0] += right_kind and right_pages
             got["recorded"][1] += 1
     for page, kind in truth.items():
+        # A page KRONOS dropped as blank cannot be claimed in the sheet today (validated() refuses it, as docs-apply
+        # does), so "blank" is a guess this never sees yet; kept so a later sheet that allows it is measured right.
         doc = predicted.get(page)
         guess = doc["kind"] if doc else "blank"
         tally = got["pages"].setdefault(group(kind), [0, 0])
@@ -175,6 +178,10 @@ def report(got):
     if refused:
         lines.append(f"{refused} source{'s' if refused != 1 else ''} not measured: a row needs fixing "
                      "(docs-apply names the row).")
-    lines.append("A rule changed on the tune half is judged only on the held-out half. "
-                 "A percent from a few pages says little.")
+    waiting = sum(sum(h["waiting"].values()) for h in got["halves"].values())
+    if waiting:
+        lines.append(f"{waiting} document{'s' if waiting != 1 else ''} you left untouched {'are' if waiting != 1 else 'is'} "
+                     "not measured: to measure High rows too, type their kind on some of them.")
+    lines.append("Pages are counted by the kind you gave them. A rule changed on the tune half is judged only on the "
+                 "held-out half. A percent from a few pages says little.")
     return "\n".join(lines) + "\n"

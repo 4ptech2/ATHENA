@@ -535,7 +535,15 @@ def docs_score(args):
     if not Path(args.split).is_file():
         sys.exit(f"No split file at {args.split}. Make one first: "
                  "cv_read.py split <review>.sources.json --out <halves.json>")
-    halves = read_split(args.split)
+    try:
+        halves = read_split(args.split)
+    except (OSError, ValueError):
+        sys.exit("The split file could not be read. Make it again with the split command.")
+    if out:
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            sys.exit(f"{out} is not a folder KRONOS can write in.")
     try:
         text = report(measure(Path(args.workbook), halves))
     except Refusal as error:
@@ -546,7 +554,6 @@ def docs_score(args):
         return 1
     print(text, end="")
     if out:
-        out.mkdir(parents=True, exist_ok=True)
         stem, n = f"docs-score-{dt.date.today().isoformat()}", 1
         while True:
             target = out / (f"{stem}.txt" if n == 1 else f"{stem}-{n}.txt")

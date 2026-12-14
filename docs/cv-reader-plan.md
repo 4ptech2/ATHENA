@@ -264,3 +264,7 @@ python reader/cv_read.py docs-score REVIEW_DIR/docs-review-YYYY-MM-DD.xlsx --spl
 kinds (D167). Only the tune half lists the wrong pages and their reasons, so rules are changed on it alone. A row the
 person did not touch is never counted right, and a source with a row that needs fixing is not measured (docs-apply names
 the row). Certificate subtypes are not measured: Your kind has none.
+
+What it cannot see: rows left untouched (so to measure High rows, type the kind on some of them too), and a page
+KRONOS dropped as blank, which the sheet cannot claim today (docs-apply refuses it as well). Pages are counted by the
+kind the person gave them, so a page KRONOS called ID but that is really a CV lowers the CV score.
