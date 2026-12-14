@@ -12,7 +12,7 @@ holds the service to the table below: every call marked **built** is served, and
 
 BlueForce's folder holds one `athena\` folder, made by `packaging/build_component.py` (KB-1, D180) from a commit of this repo and
 the PC's own Python and Tesseract: nothing is downloaded and nothing is installed (no Program Files, no registry, no PATH).
-Built from this PC on 14 December 2026 it is about 105 MB in 1,144 files, against 552 MB for the two installs it comes from.
+Built from this PC on 14 December 2026 it is about 105 MB in 1,143 files, against 552 MB for the two installs it comes from.
 
 | Part | What it holds |
 | --- | --- |
