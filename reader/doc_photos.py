@@ -1,15 +1,18 @@
 """DS-8. Local review of embedded pictures and filed photos. Never select by inference."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 import re
 import stat
+import subprocess
 import struct
 import sys
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
+WORKER = re.compile(r"(?:r-[0-9]{7}|BFID-0[0-9]-[0-9]{5})")
 MAX_BYTES = 64 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 ID_KINDS = {"Aadhaar", "PAN", "Passport", "Driving licence", "Voter / ration card"}
@@ -35,8 +38,17 @@ def fresh(path, source):
     local(path.parent)
     require(path.name and path.name not in (".", "..") and ":" not in path.name
             and not path.name.endswith((" ", ".")) and not path.is_relative_to(source))
-    for parent in path.parents:
-        require(not (parent / ".git").exists())
+    # Test the prospective directory itself, including directory-only rules.
+    # Refuse missing Git, malformed repositories and tracked but missing files.
+    for parent in (path, *path.parents):
+        require(parent.name.casefold() != ".git")
+        if parent != path and (parent / ".git").exists():
+            rel = path.relative_to(parent).as_posix() + "/"
+            git = ["git", "-C", str(parent)]
+            ignored = subprocess.run([*git, "check-ignore", "-q", "--", rel], capture_output=True)
+            require(ignored.returncode == 0)
+            tracked = subprocess.run([*git, "--literal-pathspecs", "ls-files", "--", rel], capture_output=True)
+            require(tracked.returncode == 0 and not tracked.stdout)
     path.mkdir()
 
 
@@ -68,7 +80,9 @@ def size(data, ext):
     if ext == "png":
         require(data.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") and data.endswith(b"IEND\xaeB\x60\x82"))
         return dimensions(*struct.unpack(">II", data[16:24]))
-    require(ext == "jpg" and data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9"))
+    # Camera padding may follow EOI. Keep the original bytes and reject arbitrary trailers.
+    require(ext == "jpg" and data.startswith(b"\xff\xd8")
+            and data.rstrip(b"\x00\xff \t\r\n").endswith(b"\xff\xd9"))
     pos = 2
     while pos + 4 < len(data) and data[pos] == 255:
         pos += 1
@@ -134,14 +148,18 @@ def embedded(data, counts):
 
 
 def records(index):
-    rows = index.get("workers", index) if isinstance(index, dict) else index
-    if isinstance(rows, dict):
-        for key, row in rows.items():
-            require(row.get("worker", key) == key)
-            yield dict(row, worker=key)
-    else:
-        require(isinstance(rows, list))
-        yield from rows
+    """DS-4 keys workers by internal key or display BF ID, each with one or more folders."""
+    workers = index["workers"]
+    require(isinstance(workers, dict) and workers)
+    owners = set()
+    for key, worker in workers.items():
+        require(WORKER.fullmatch(key))
+        folders = worker["folders"]
+        require(isinstance(folders, list) and folders and isinstance(worker["files"], list))
+        for folder in folders:
+            require(isinstance(folder, str) and folder and folder.casefold() not in owners)
+            owners.add(folder.casefold())
+        yield dict(worker, worker=key)
 
 
 def sources(row, root):
@@ -151,7 +169,7 @@ def sources(row, root):
             continue
         rel = item["path"]
         parts = rel.split("/")
-        require(len(parts) == 3 and parts[0] == row["folder"] and "\\" not in rel
+        require(len(parts) == 3 and parts[0] in row["folders"] and "\\" not in rel
                 and all(p and p not in (".", "..") and ":" not in p and not PureWindowsPath(p).is_reserved()
                         for p in parts))
         expected = "1 CV" if kind == "CV" else "5 Other" if kind == "Photo" else "2 ID"
@@ -160,7 +178,7 @@ def sources(row, root):
         ext = path.suffix.lower()
         if kind == "Photo" and ext in (".jpg", ".jpeg", ".png"):
             yield path, rel, "png" if ext == ".png" else "jpg"
-        elif kind != "Photo" and ext == ".pdf":
+        elif ext == ".pdf":
             yield path, rel, "pdf"
 
 
@@ -168,11 +186,8 @@ def plan(root, out):
     import pypdfium2 as pdf
 
     rows = list(records(json.loads(read(root / "documents.json"))))
-    require(rows and len({r["worker"] for r in rows}) == len(rows))
     for row in rows:
-        require(re.fullmatch(r"r-[0-9]+", row["worker"]))
         list(sources(row, root))  # Validate every mapping before creating any output.
-    require(len({r["folder"].casefold() for r in rows}) == len(rows))
     fresh(out, root)
     images = out / "images"
     images.mkdir()
@@ -227,12 +242,15 @@ img{width:210px;height:225px;object-fit:contain}
 <p>Check each picture carefully. A scan may show a whole document. Leave it out if unsure.
 Click a picture to select it. Keep this private review on this PC.</p>
 <header><button id="save">Save choices on this PC</button> <span id="status"></span></header>"""]
+    occurrences = Counter(digest for group in workers.values() for digest in group)
     for key, group in workers.items():
         if not group:
             continue
         page.append(f'<fieldset><legend>{key}</legend><label><input type="radio" name="{key}" value="none">None</label>')
         for digest, row in group.items():
             label = "Full page — check" if row["fullPage"] else "Picture"
+            if occurrences[digest] > 1:
+                label += f' | Same picture in {occurrences[digest]} workers'
             if row["from"]["page"]:
                 label += f' · page {row["from"]["page"]}'
             page.append(f'<label><input type="radio" name="{key}" value="{digest}">'
@@ -270,7 +288,7 @@ def apply(run, choices, out):
     for key, digest in selected.items():
         if digest == "none":
             continue
-        require(re.fullmatch(r"r-[0-9]+", key) and re.fullmatch("[0-9a-f]{64}", digest))
+        require(WORKER.fullmatch(key) and re.fullmatch("[0-9a-f]{64}", digest))
         require(digest in groups[key])
         row = groups[key][digest]
         ext = {"image/png": "png", "image/jpeg": "jpg"}[row["mime"]]
