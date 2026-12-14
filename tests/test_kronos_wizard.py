@@ -274,16 +274,22 @@ class Practice(unittest.TestCase):   # the practice-run check in KRONOS Offline 
             got = w.check_practice("r1", pasted)
             self.assertEqual((got["agrees"], got["details"]), (not problems, problems[:20]))
             self.assertEqual(w.runs["r1"].practice_check, exe.practice_check)   # the same check, kept the same way
-            self.assertEqual(got["words"], engine.practice_verdict(problems, pasted, kw.PRACTICE_ADVICE)[1])
         tests = sum(1 for line in good if line.startswith("TEST "))
         self.assertEqual(w.check_practice("r1", pastes[0])["words"],
                          f"Excel gave the same answers as KRONOS's practice tests: {tests} tests, with the same results, "
                          "cell values and colours. The macro is ready to try on a copy of your workbook.")
         self.assertEqual(w.check_practice("r1", pastes[0])["details"], [])
         self.assertTrue(w.check_practice("r1", pastes[1])["words"].startswith("That isn't a whole practice run."))
-        words = w.check_practice("r1", pastes[2])["words"]
-        self.assertTrue(words.startswith(f"Excel did something different from KRONOS's tests ({tests * 1} difference"))
-        self.assertTrue(words.endswith("Don't use this macro on real data yet: " + kw.PRACTICE_ADVICE))
+        differing = len(exe.check_practice(pastes[2]))
+        self.assertEqual(w.check_practice("r1", pastes[2])["words"],
+                         f"Excel did something different from KRONOS's tests ({differing} differences). Don't use this "
+                         "macro on real data yet: send the differences below, with the recipe, to Claude Code.")
+        kept = w.runs["r1"].practice_check
+        for unreadable in ["DATE 14/12/2026", "TEST results", "SPEC", "DATE", "\n".join(good[:3] + ["TEST x"])]:
+            with self.assertRaises(kw.WizardError) as caught:   # the wrong sheet, or a cell that only looks like one
+                w.check_practice("r1", unreadable)
+            self.assertEqual(str(caught.exception), engine.PRACTICE_NOT_WHOLE)
+            self.assertEqual(w.runs["r1"].practice_check, kept)   # refused before anything is kept
         self.assertEqual(w.view("r1"), before)   # advice only: the recipe, its status and the conversation stay
 
     def test_only_a_proven_macro_with_a_practice_run_is_checked(self):

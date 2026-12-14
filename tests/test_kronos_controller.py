@@ -263,6 +263,11 @@ class Wizard(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(words.startswith("Excel did something different from KRONOS's tests (2 differences). Don't use"))
         self.assertIn("TEST line 30: Excel has 'TEST 30 RESULT=9 ERRORS=0'", details)
+        self.assertEqual(words, "Excel did something different from KRONOS's tests (2 differences). Don't use this "
+                                "macro on real data yet: open History and send this run's report to Claude Code.")
+        for unreadable in ["DATE 14/12/2026", "SPEC"]:   # D177: the window shows these words, not a crash
+            with self.assertRaisesRegex(ValueError, "^That isn't a whole practice run. On the sheet ForgePilot"):
+                c.check_practice(unreadable)
         c.save({"ws": "Orders"}, dest, practice=False)   # saved again without it
         self.assertIsNone(c.practice_file())
         self.assertIsNone(c.practice_result)

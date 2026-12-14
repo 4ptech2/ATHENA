@@ -227,7 +227,10 @@ class Wizard:
             raise WizardError(f"This recipe has no practice run: {why}.")
         if not str(pasted).strip():
             raise WizardError(engine.PRACTICE_EMPTY)
-        problems = run.check_practice(pasted)
+        try:
+            problems = run.check_practice(pasted)
+        except ValueError as ex:   # a paste it can't read: engine.PRACTICE_NOT_WHOLE
+            raise WizardError(str(ex)) from None
         agrees, words, details = engine.practice_verdict(problems, pasted, PRACTICE_ADVICE)
         return {"agrees": agrees, "words": words, "details": details}
 

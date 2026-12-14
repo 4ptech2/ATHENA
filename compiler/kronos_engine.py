@@ -483,6 +483,8 @@ def practice_module(proof):
 
 
 PRACTICE_EMPTY = "Paste column A of the sheet ForgePilot first."
+PRACTICE_NOT_WHOLE = ("That isn't a whole practice run. On the sheet ForgePilot click the A column header, press "
+                      "Ctrl+C, and paste everything here again.")
 
 
 def practice_verdict(problems, pasted, advice):
@@ -495,8 +497,7 @@ def practice_verdict(problems, pasted, advice):
                       ", with the same results, cell values and colours. The macro is ready to try on a copy of "
                       "your workbook."), []
     if any(p.startswith(("no DATE line", "no END line")) for p in problems):
-        return False, ("That isn't a whole practice run. On the sheet ForgePilot click the A column header, press "
-                       "Ctrl+C, and paste everything here again."), problems[:20]
+        return False, PRACTICE_NOT_WHOLE, problems[:20]
     return False, (f"Excel did something different from KRONOS's tests ({len(problems)} "
                    f"difference{'' if len(problems) == 1 else 's'}). Don't use this macro on real data yet: {advice}"), \
         problems[:20]
@@ -885,7 +886,10 @@ class Run:
         if attempt is None or attempt.proof.kind != "TASK":
             raise ValueError("a practice run needs a proven single macro")
         lines = [line for line in str(pasted).replace("\r\n", "\n").replace("\r", "\n").split("\n")]
-        problems = pilot_check(lines, [(SPEC_NAME, attempt.proof.spec)])
+        try:
+            problems = pilot_check(lines, [(SPEC_NAME, attempt.proof.spec)])
+        except (ValueError, IndexError):   # a line it can't read (a DATE not as YYYY-MM-DD, a TEST without its number)
+            raise ValueError(PRACTICE_NOT_WHOLE) from None   # D177: not column A of the sheet ForgePilot
         date = next((line.split(" ", 1)[1].strip() for line in lines if line.strip().startswith("DATE ")), "")
         self.practice_check = {"agrees": not problems, "date": date, "differences": len(problems),
                                "first": problems[:20]}

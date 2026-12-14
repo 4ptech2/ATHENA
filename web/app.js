@@ -153,6 +153,7 @@
     views: {},          // id -> the wizard's view of that run
     messages: {},       // id -> {orchestrator, instructions}: the texts to copy, fetched while the click can wait
     meanings: {},       // "id:attempt" -> the meaning check's text to copy (D176), fetched the same way
+    saved: {},          // id -> {saved, pasted, result}: the last save, its practice-run paste and check (D177)
     ticks: {},          // id -> the assumptions are ticked
     actions: [],        // what this page asked the wizard to do, to rebuild it after Cancel
     copy: null,         // the changed workbook ready to download
@@ -940,18 +941,8 @@
         window.kronosLastSaved = saved
         record('Saved the macro', id, [], { macro: saved.bas })
         download(saved.bas, saved.bas_name, 'text/plain')
-        clear(result)
-        result.appendChild(el('p', { class: 'details' }, `Saved ${saved.bas_name} to your Downloads folder. Then, in Excel:`))
-        result.appendChild(el('ul', { class: 'steps-list' }, saved.steps.map((s) => el('li', {}, s))))
-        if (saved.practice) {
-          const practice = el('button', { type: 'button', class: 'download-practice' }, 'Download the practice run (.bas)')
-          practice.addEventListener('click', () => download(saved.practice, saved.practice_name, 'text/plain'))
-          result.appendChild(el('div', { class: 'buttons' }, practice))
-          result.appendChild(el('ul', { class: 'steps-list' }, saved.practice_steps.map((s) => el('li', {}, s))))
-          practicePanel(result, id)
-        } else if (saved.practice_note) {
-          result.appendChild(el('p', { class: 'details muted' }, `No practice run: ${saved.practice_note}.`))
-        }
+        state.saved[id] = { saved, pasted: '', result: null }   // a new save starts a new practice run, as KRONOS.exe's
+        showSaved(result, id)
       } catch (problem) {
         say(note.id, problemText(problem))
       }
@@ -959,30 +950,56 @@
     card.appendChild(el('div', { class: 'buttons' }, save))
     card.appendChild(note)
     card.appendChild(result)
+    if (state.saved[id]) showSaved(result, id)   // drawn again (Back, Cancel, a workbook chosen): the save is kept
     return card
+  }
+
+  function showSaved(result, id) {
+    const saved = state.saved[id].saved
+    clear(result)
+    result.appendChild(el('p', { class: 'details' }, `Saved ${saved.bas_name} to your Downloads folder. Then, in Excel:`))
+    result.appendChild(el('ul', { class: 'steps-list' }, saved.steps.map((s) => el('li', {}, s))))
+    if (saved.practice) {
+      const practice = el('button', { type: 'button', class: 'download-practice' }, 'Download the practice run (.bas)')
+      practice.addEventListener('click', () => download(saved.practice, saved.practice_name, 'text/plain'))
+      result.appendChild(el('div', { class: 'buttons' }, practice))
+      result.appendChild(el('ul', { class: 'steps-list' }, saved.practice_steps.map((s) => el('li', {}, s))))
+      practicePanel(result, id)
+    } else if (saved.practice_note) {
+      result.appendChild(el('p', { class: 'details muted' }, `No practice run: ${saved.practice_note}.`))
+    }
   }
 
   // The practice run's check (D177): what Excel wrote on the sheet ForgePilot, pasted back and checked against the
   // practice tests, as KRONOS.exe's Check a practice run does. Advice only: nothing in the recipe changes.
   function practicePanel(into, id) {
+    const kept = state.saved[id]
     const pasted = el('textarea', { class: 'box reply', rows: '6', spellcheck: 'false', id: `practice-paste-${id}` })
+    pasted.value = kept.pasted
+    pasted.addEventListener('input', () => { kept.pasted = pasted.value })
     const note = `practice-note-${id}`
     const verdict = el('div', { id: `practice-${id}` })
+    const show = (result) => {
+      clear(verdict)
+      if (!result) return
+      verdict.appendChild(el('p', { class: `practice-verdict ${result.agrees ? 'yes' : 'no'}` }, result.words))
+      if (result.details.length) verdict.appendChild(el('ul', { class: 'plain-list' }, result.details.map((d) => el('li', {}, d))))
+    }
     const check = el('button', { type: 'button', class: 'check-practice' }, 'Check the practice run')
     check.addEventListener('click', async () => {
       say(note, '')
-      clear(verdict)
+      kept.result = null
+      show(null)
       if (!pasted.value.trim()) {
         say(note, 'Paste column A of the sheet ForgePilot first.')
         pasted.focus()
         return
       }
       try {
-        const result = (await wizard('practice', id, [pasted.value], 'Checking the practice run')).result
-        verdict.appendChild(el('p', { class: `practice-verdict ${result.agrees ? 'yes' : 'no'}` }, result.words))
-        if (result.details.length) verdict.appendChild(el('ul', { class: 'plain-list' }, result.details.map((d) => el('li', {}, d))))
+        kept.result = (await wizard('practice', id, [pasted.value], 'Checking the practice run')).result
+        show(kept.result)
       } catch (problem) {
-        say(note, problemText(problem))
+        if ($(note)) say(note, problemText(problem))   // the card may have been drawn again (Cancel)
       }
     })
     into.appendChild(el('h2', {}, 'Check a practice run'))
@@ -994,6 +1011,7 @@
     into.appendChild(el('div', { class: 'buttons' }, check))
     into.appendChild(el('p', { class: 'note', id: note, hidden: 'hidden' }))
     into.appendChild(verdict)
+    show(kept.result)
   }
 
   // ---------- making the changes on a copy of the workbook ----------
@@ -1357,6 +1375,7 @@
     state.ticks = {}
     state.messages = {}
     state.meanings = {}
+    state.saved = {}
     state.copy = null
     state.readBook = null
     state.templates = {}
