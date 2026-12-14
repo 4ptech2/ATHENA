@@ -504,6 +504,7 @@ Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):
    letter, the graphics card, IT's answers and backup.
    S1 (D170) adds `vclc drive init|check|report ROOT` with private aggregate reports and exclusive file creation.
    S2 (D171) uses KRONOS_DRIVE for desktop work and optional localhost-only Offline run and workbook archives.
+   S3 (D172) saves vclc sim and vclc memory snapshots under sim/ and memory/ using --drive ROOT, KRONOS_DRIVE or build/ in that order.
 
 9. **The CV reader** (Boss, 7 Dec 2026; `docs/cv-reader-plan.md`, D149): `python reader/cv_read.py read ...` turns CVs
    into drafts of BlueForce's CV form on Boss's home PC, offline; `score` measures them against known answers. D150
