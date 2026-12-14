@@ -206,6 +206,40 @@ class Meaning(unittest.TestCase):   # the meaning check in KRONOS Offline (D176)
         self.assertIn("Paste the AI's whole answer", str(caught.exception))
         self.assertIsNone(w.view("r3")["meaning"])
 
+    def test_the_workbook_description_and_the_answers_go_with_the_request(self):
+        fake = FakeAI([QUESTION, reply(EXAMPLE), MATCH])
+        book = "Sheet Orders: columns Order ID, Status, Order Date (invented rows)."
+        exe = engine.Run(kw.request_text(REQUEST, book), fake, self.data / "exe", TODAY)
+        exe.start()
+        exe.answer("The sheet is Orders.")
+        exe.check_meaning()
+        w = self.wizard
+        w.ask("r1", REQUEST, book)
+        self.assertFalse(w.view("r1")["can_check_meaning"])
+        w.paste("r1", QUESTION)
+        self.assertEqual(w.view("r1")["status"], "question")
+        with self.assertRaises(kw.WizardError):   # a question open: nothing proven yet
+            w.meaning_message("r1")
+        w.answer("r1", "The sheet is Orders.")
+        w.paste("r1", reply(EXAMPLE))
+        sent = w.meaning_message("r1")
+        self.assertEqual(sent, fake.checked[0])
+        self.assertIn(book, sent)
+        self.assertIn("WHAT THE PERSON ADDED\n- The sheet is Orders.", sent)
+
+    def test_restore_with_several_runs_and_verdicts(self):
+        actions = [["r1", "ask", REQUEST, None], ["f1", "recipe", EXAMPLE, "a.vcl"], ["r2", "ask", REQUEST, None],
+                   ["r1", "paste", reply(EXAMPLE)], ["r1", "meaning", MISMATCH], ["r2", "paste", reply(BROKEN)],
+                   ["r2", "paste", reply(EXAMPLE)], ["r2", "meaning", "not a verdict"], ["r1", "meaning", MATCH]]
+        w = self.wizard
+        for action in actions:
+            getattr(w, action[1])(action[0], *action[2:])
+        before = {id: w.view(id) for id in w.runs}
+        again = kw.Wizard(self.data / "again", TODAY).restore(actions)
+        self.assertEqual(again, before)
+        self.assertEqual((again["r1"]["meaning"]["verdict"], again["r2"]["meaning"]["verdict"], again["f1"]["meaning"]),
+                         ("MATCH", None, None))
+
     def test_a_new_recipe_hides_the_verdict_and_restore_keeps_it(self):
         self.proven()
         self.wizard.meaning("r1", MATCH)

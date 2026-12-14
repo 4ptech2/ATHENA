@@ -152,6 +152,7 @@
     shown: [],          // the run ids Review and Save show, in order
     views: {},          // id -> the wizard's view of that run
     messages: {},       // id -> {orchestrator, instructions}: the texts to copy, fetched while the click can wait
+    meanings: {},       // "id:attempt" -> the meaning check's text to copy (D176), fetched the same way
     ticks: {},          // id -> the assumptions are ticked
     actions: [],        // what this page asked the wizard to do, to rebuild it after Cancel
     copy: null,         // the changed workbook ready to download
@@ -186,6 +187,7 @@
         'Putting your requests back as they were')
       if (answer.json.ok) Object.assign(state.views, answer.json.views)
       state.messages = {}
+      state.meanings = {}
       for (const id of Object.keys(state.views)) {
         if (state.views[id].status === 'waiting') await fetchMessages(id)
       }
@@ -835,10 +837,16 @@
     const note = `meaning-note-${id}`
     const box = el('textarea', { class: 'box copy-box', rows: '8', readonly: 'readonly', hidden: 'hidden' })
     const answer = el('textarea', { class: 'box reply', rows: '6', spellcheck: 'false', id: `meaning-answer-${id}` })
+    const key = `${id}:${view.best.number}`
+    if (!(key in state.meanings)) {   // fetched now, so the click copies at once (the clipboard needs the click)
+      state.meanings[key] = null
+      wizard('meaning_message', id, []).then((got) => { state.meanings[key] = got.text }, () => { delete state.meanings[key] })
+    }
     const copy = el('button', { type: 'button', class: 'copy-meaning' }, 'Copy the meaning check')
     copy.addEventListener('click', async () => {
       try {
-        copyText((await wizard('meaning_message', id, [])).text, box, note)
+        const text = state.meanings[key] || (await wizard('meaning_message', id, [])).text
+        copyText(text, box, note)
       } catch (problem) {
         say(note, problemText(problem))
       }
@@ -860,8 +868,9 @@
     card.appendChild(el('h2', {}, 'Does it do what you meant? (optional)'))
     card.appendChild(el('p', { class: 'details' }, 'KRONOS has proven that the recipe works. An AI can also read your ' +
       'request and the recipe and say whether they match. Copy the message into a new AI chat (not the Orchestrator ' +
-      'project), then paste its whole answer here. The message holds your request, with any workbook description you ' +
-      'added, and the recipe, never a file. The answer is advice: it changes nothing, and you decide.'))
+      'project), then paste its whole answer here. The message holds your request, your answers to the AI, any ' +
+      'workbook description you added (with its sample rows), what the recipe changes and the recipe; never a file. ' +
+      'The answer is advice: it changes nothing, and you decide.'))
     const meaning = view.meaning
     if (meaning) {
       const words = meaning.verdict === 'MATCH'
@@ -872,6 +881,7 @@
           : 'No verdict: the answer was not in the fixed format, so KRONOS did not use it. The recipe is still proven.'
       card.appendChild(el('p', { class: `meaning-verdict ${meaning.verdict === 'MATCH' ? 'yes' : 'no'}`, id: `meaning-${id}` }, words))
       if (meaning.reasons.length) card.appendChild(el('ul', { class: 'plain-list' }, meaning.reasons.map((r) => el('li', {}, r))))
+      if (meaning.problem) card.appendChild(el('p', { class: 'details' }, `Why: ${meaning.problem}.`))
     }
     card.appendChild(el('div', { class: 'buttons' }, copy))
     card.appendChild(box)
@@ -1311,6 +1321,7 @@
     state.shown = []
     state.ticks = {}
     state.messages = {}
+    state.meanings = {}
     state.copy = null
     state.readBook = null
     state.templates = {}
