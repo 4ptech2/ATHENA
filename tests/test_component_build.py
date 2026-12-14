@@ -2,7 +2,9 @@
 the runtime's own Tesseract. Every Python and Tesseract folder here is invented: tiny files, and Windows programs made
 of nothing but an import table."""
 import base64
+import contextlib
 import hashlib
+import io
 import json
 import os
 import struct
@@ -19,6 +21,7 @@ sys.path.insert(0, str(ROOT / "packaging"))
 sys.path.insert(0, str(ROOT / "reader"))
 
 import build_component as bc  # noqa: E402
+import check_component as cc  # noqa: E402
 import cv_text  # noqa: E402
 
 VERSIONS = ("3.11.9", "5.5.3.test", "1.87.0")
@@ -264,8 +267,37 @@ class Build(unittest.TestCase):
         with self.assertRaisesRegex(bc.Refused, "not empty"):
             self.build()
         self.assertEqual(listed(self.out), {"something.txt"})
-        self.assertEqual(bc.main(["--out", str(self.out), "--python", str(self.python),
-                                  "--tesseract", str(self.tesseract)]), 1)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.assertEqual(bc.main(["--out", str(self.out), "--python", str(self.python),
+                                      "--tesseract", str(self.tesseract)]), 1)
+        self.assertIn("is not empty", said.getvalue())
+
+
+class CheckHelpers(unittest.TestCase):
+    def test_a_changed_missing_or_added_file_is_seen(self):
+        with tempfile.TemporaryDirectory() as temp:
+            athena = Path(temp) / "athena"
+            put(athena / "a.txt", b"one")
+            put(athena / "MANIFEST.json", b"{}")
+            manifest = {"entries": [{"path": "a.txt", "sha256": hashlib.sha256(b"one").hexdigest()}]}
+            self.assertEqual(cc.matches(athena, manifest), ([], []))
+            put(athena / "a.txt", b"two")
+            put(athena / "b.txt")
+            self.assertEqual(cc.matches(athena, manifest), (["a.txt"], ["b.txt"]))
+            (athena / "a.txt").unlink()
+            self.assertEqual(cc.matches(athena, manifest), (["a.txt"], ["b.txt"]))
+            self.assertTrue(cc.under(athena / "b.txt", athena))
+            self.assertFalse(cc.under(Path(temp) / "athena-other" / "b.txt", athena))
+
+    def test_the_hidden_environment(self):
+        with tempfile.TemporaryDirectory() as temp:
+            env = cc.hidden_env(Path(temp))
+            self.assertEqual(sorted(p.name for p in Path(temp).iterdir()), ["empty-localappdata", "tmp"])
+        self.assertFalse({"TESSERACT_EXE", "TESSDATA_PREFIX"} & set(env))
+        self.assertEqual(env["PATH"], str(Path(env["SystemRoot"]) / "System32"))
+        self.assertEqual(env["PYTHONHOME"], sys.base_prefix)   # traps the copy must ignore
+        self.assertEqual(env["LOCALAPPDATA"], str(Path(temp) / "empty-localappdata"))
 
 
 class OwnTesseract(unittest.TestCase):

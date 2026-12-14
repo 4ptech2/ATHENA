@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -185,6 +186,8 @@ class Photos(unittest.TestCase):
                 photos.size(bad, "jpg")
 
     def test_git_only_ignored_directories(self):
+        if shutil.which("git") is None:   # ATHENA's private runtime has no git (KB-1, D180), as test_cv_reader allows
+            self.skipTest("git is not installed")
         repo = self.base / "Private repository"
         subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
         (repo / ".gitignore").write_text("Review */\nChosen/\n", encoding="ascii")
