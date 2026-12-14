@@ -1781,6 +1781,30 @@ class SplitFiles(unittest.TestCase):
         rc, _, err = self.apply(workbook, "--accept-high", out=tree / "data" / "workers")
         self.assertEqual((rc, err), (0, ""))
 
+    def test_outputs_stay_out_of_athenas_own_folder(self):   # D181: an update replaces athena\ (KB-1, D180)
+        from unittest.mock import patch
+        info = self.source("a.pdf", multi_pdf(ID_CARD.splitlines()), documents=[{"kind": "aadhaar", "pages": [1]}])
+        workbook = self.review([info])
+        athena = self.root / "BlueForce" / "athena"
+        (athena / "app").mkdir(parents=True)
+        manifest = athena / "MANIFEST.json"
+        manifest.write_text(json.dumps({"component": "ATHENA"}), encoding="utf-8")
+        with patch.object(self.doc_files, "REPO", athena / "app"):   # as if this code ran from athena\app
+            for out in (athena / "workers", athena, athena / "app" / "workers", athena / "python" / "workers"):
+                rc, _, err = self.apply(workbook, "--accept-high", out=out)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("outside ATHENA's own folder, which an update replaces", err)
+                self.assertNotIn(str(self.root), err)   # the filer's messages name no folder
+            self.assertFalse((athena / "workers").exists() or (athena / "app" / "workers").exists()
+                             or (athena / "python").exists())
+            rc, _, err = self.apply(workbook, "--accept-high", out=self.out)   # beside athena\: allowed
+            self.assertEqual((rc, err), (0, ""))
+            self.assertTrue((self.out / "documents.json").is_file())
+            manifest.unlink()   # without its manifest the folder is not ATHENA's runtime: allowed
+            rc, _, err = self.apply(workbook, "--accept-high", out=athena / "workers")
+            self.assertEqual((rc, err), (0, ""))
+            self.assertTrue((athena / "workers" / "documents.json").is_file())
+
     def test_a_run_stopped_midway_is_finished_by_the_next(self):
         info = self.source("a.pdf", multi_pdf(ID_CARD.splitlines(), ["Bank passbook IFSC"]),
                            documents=[{"kind": "aadhaar", "pages": [1]}, {"kind": "bank", "pages": [2]}])

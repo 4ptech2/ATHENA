@@ -69,10 +69,22 @@ def git_ignored(top, path):
     return done.returncode == 0
 
 
+def runtime_home():
+    """athena\\ when this code runs from ATHENA's private runtime (its app is athena\\app, KB-1, D180), else None.
+    An update replaces that whole folder, so nothing is ever filed in it (D181), as cv_read.outside_repo keeps the
+    reader's own data out of it."""
+    home = REPO.parent
+    return home.resolve() if cv_text.runtime_folder(home) else None
+
+
 def guarded(path, forbidden):
     """Refuse a path in this repo, an archive or a source folder, and one inside any other git work tree unless
-    that work tree ignores it (BlueForce-RealData lives in D:\\BlueForce's private history, which ignores data)."""
+    that work tree ignores it (BlueForce-RealData lives in D:\\BlueForce's private history, which ignores data).
+    In ATHENA's private runtime, refuse ATHENA's own folder too (D181)."""
     resolved = path.resolve()
+    home = runtime_home()
+    if home is not None and resolved.is_relative_to(home):
+        raise Refusal("Choose an output folder outside ATHENA's own folder, which an update replaces.")
     if ("rar" in [p.casefold() for p in (*path.parts, *resolved.parts)]
             or any(resolved.is_relative_to(base) for base in forbidden)):
         raise Refusal("Choose an output folder outside repositories, archives and source folders.")
