@@ -507,9 +507,12 @@ def coverage(args):
 # ---- the halves --------------------------------------------------------------------------------------------------------
 
 def split(args):
-    """Gives every drafted worker a half, "tune" or "held"; one already given keeps it, and a new one is "held"."""
+    """Gives every drafted worker a half, "tune" or "held"; one already given keeps it, and a new one is "held".
+    The input may also be a document review's sources file (D168): its workers are the sources' workers."""
     out = outside_repo(args.out)
     drafts = json.loads(Path(args.drafts).read_text(encoding="utf-8"))
+    if isinstance(drafts, dict) and set(drafts) == {"review", "sources"} and isinstance(drafts["sources"], dict):
+        drafts = {info["worker"]: None for info in drafts["sources"].values()}
     halves = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
     first = not halves
     order = sorted(drafts, key=lambda w: hashlib.sha256(w.encode()).hexdigest())
@@ -519,6 +522,47 @@ def split(args):
     out.write_text(json.dumps(dict(sorted(halves.items())), indent=1), encoding="utf-8")
     counts = Counter(halves.values())
     print(f"{counts['tune']} to tune on, {counts['held']} held out, in {out}")
+    return 0
+
+
+def docs_score(args):
+    """DS-5 (D168): the document split measured against a reviewed sheet, by half, counts only."""
+    import zipfile
+    from openpyxl.utils.exceptions import InvalidFileException
+    from doc_files import Refusal
+    from doc_score import measure, report
+    out = outside_repo(args.out) if args.out else None
+    if not Path(args.split).is_file():
+        sys.exit(f"No split file at {args.split}. Make one first: "
+                 "cv_read.py split <review>.sources.json --out <halves.json>")
+    try:
+        halves = read_split(args.split)
+    except (OSError, ValueError):
+        sys.exit("The split file could not be read. Make it again with the split command.")
+    if out:
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            sys.exit(f"{out} is not a folder KRONOS can write in.")
+    try:
+        text = report(measure(Path(args.workbook), halves))
+    except Refusal as error:
+        print(error, file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, InvalidFileException):
+        print("The review workbook or its sources file could not be read.", file=sys.stderr)
+        return 1
+    print(text, end="")
+    if out:
+        stem, n = f"docs-score-{dt.date.today().isoformat()}", 1
+        while True:
+            target = out / (f"{stem}.txt" if n == 1 else f"{stem}-{n}.txt")
+            try:
+                with target.open("x", encoding="utf-8") as saved:
+                    saved.write(text)
+                break
+            except FileExistsError:
+                n += 1
     return 0
 
 
@@ -647,6 +691,10 @@ def main(argv=None):
     plan.add_argument("--names", help="optional JSON object mapping worker keys to display names")
     plan.add_argument("--kinds", help="optional JSON object mapping manifest paths to the kind BlueForce recorded")
     plan.add_argument("--lang", default="eng+hin")
+    measure = sub.add_parser("docs-score", help="how right the document split was, against a reviewed sheet (D168)")
+    measure.add_argument("workbook")
+    measure.add_argument("--split", required=True, help="the halves file the split command wrote")
+    measure.add_argument("--out", help="a folder outside the repo for docs-score-YYYY-MM-DD.txt")
     s = sub.add_parser("score")
     s.add_argument("drafts")
     s.add_argument("--key")
@@ -683,6 +731,8 @@ def main(argv=None):
         if not isinstance(kinds, dict) or not all(isinstance(v, str) for v in kinds.values()):
             parser.error("--kinds must contain a JSON object mapping file paths to kinds")
         return write_review(manifest_of(args), names, manifest_paths, cached_text, exe, lang, out, cache, kinds)
+    if args.command == "docs-score":
+        return docs_score(args)
     return {"read": read, "score": score, "split": split, "coverage": coverage, "gate": gate}[args.command](args)
 
 
