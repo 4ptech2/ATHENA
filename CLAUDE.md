@@ -168,6 +168,8 @@ packaging/           athena.spec: the PyInstaller spec for ATHENA.exe (D79); the
                      ATHENA Offline (D86): build_offline.py builds its zip from offline/ (the launcher and the
                      three servers, licences/), offline_pins.json (the downloads, by SHA-256) and web/; its CI is
                      build-offline.yml, its test tools are in offline_test/
+                     build_component.py builds athena\, ATHENA's private runtime for BlueForce, and
+                     check_component.py runs it with this PC's Python and Tesseract hidden (KB-1, D180)
 web/                 ATHENA Offline's page: index.html, styles.css, app.js, worker.js (Pyodide), logo.svg (D86)
 reader/              the CV reader (D149, D150): cv_text.py (PDF, photo, Word to masked text, page kinds and checked facts;
                      Tesseract), cv_fields.py (text to BlueForce's CV form with a confidence per field, checked across the
@@ -529,7 +531,10 @@ Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):
    ATHENA.exe and ATHENA Offline are no longer handed to users, and Offline version 9's remaining parts are built into that menu.
    BlueForce's folder carries a private Python and Tesseract copied from Boss's PC, and this repo's code with a SHA-256 manifest;
    never real data. KB-0, the contract, is `docs/athena-component.md` (`tests/test_athena_component.py` keeps its table of calls and
-   the service in step). Next: KB-1 the private runtime, KB-2 one start with a fresh key, KB-3 the macro maker, KB-4 worker
+   the service in step). KB-1, the private runtime, is done (D180): `packaging/build_component.py` makes `athena\` (about 105 MB:
+   a trimmed Python with lark, openpyxl and pypdfium2, Tesseract with only the DLLs it loads, the app at a commit, licences and
+   `MANIFEST.json`; RapidOCR left out), and `packaging/check_component.py` runs the reader tests, the service and the engine from
+   it with this PC's Python and Tesseract hidden. Next: KB-2 one start with a fresh key, KB-3 the macro maker, KB-4 worker
    documents (DS-6), KB-5 the package, KB-6 a clean computer, KB-7 updates. The document split stays first priority.
 
 Update this section at the end of every session, and keep `docs/kgc-athena-context.md` (the
