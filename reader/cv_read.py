@@ -48,6 +48,10 @@ def outside_repo(path):
     path = Path(path).resolve()
     if path == REPO or REPO in path.parents:
         sys.exit(f"{path} is inside the repo. CV text and drafts are personal data: choose a folder outside {REPO}.")
+    home = REPO.parent   # in ATHENA's private runtime the app is athena\app, and an update replaces athena\ (D180)
+    if cv_text.runtime_folder(home) and (path == home or home in path.parents):
+        sys.exit(f"{path} is inside ATHENA's own folder, which an update replaces. CV text and drafts are personal data: "
+                 f"choose a folder outside {home}.")
     return path
 
 

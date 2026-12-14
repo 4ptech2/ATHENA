@@ -3,23 +3,27 @@ hidden. Counts only.
 
     python packaging/check_component.py --component DIR\\athena [--port N]
 
-The component is copied into a new temp folder, with the repo's reader tests (and the one contract file a test reads)
-put beside its app, so their ROOT is the copy's app. Then, with only System32 on PATH, an empty LOCALAPPDATA, no
-TESSERACT_EXE or TESSDATA_PREFIX, PYTHONPATH and PYTHONHOME pointing at this PC's own Python (to show they are ignored),
-and the temp folder as the current folder, the copy's own python.exe (-I -B):
+The component must need nothing from Windows but Windows' own DLLs. It is copied into a new temp folder, with the
+reader tests (and the one contract file a test reads) of the component's own commit put beside its app, so their ROOT
+is the copy's app. Then, with only System32 on PATH, an empty LOCALAPPDATA, no TESSERACT_EXE, and TESSDATA_PREFIX,
+PYTHONPATH and PYTHONHOME pointing elsewhere (to show the copy ignores them), and the temp folder as the current
+folder, the copy's own python.exe (-I -B):
   1. shows that it, its import path, its Tesseract and lark, openpyxl and pypdfium2 all come from the copy;
   2. runs the reader tests: none may fail, and none may skip for want of Tesseract, PDFs or Excel;
-  3. starts reader/cv_service.py on a free port and asks /health: the manifest's API, Tesseract, Excel and Word;
+  3. starts reader/cv_service.py on a free port with a fresh key: it refuses /health without the key, and with it
+     answers the manifest's API, Tesseract, Excel and Word, from the process this check started;
   4. proves the repo's specs with the macro maker's engine (athena_engine.prove: lark, the interpreter, the
      compiler and ForgeLib; the road KB-3 takes);
 and the copy must still match its manifest afterwards (nothing written into it). Every invented file the tests make is
-in the temp folder, which is removed at the end. Exit 0 when every step passes, 1 otherwise.
+in the temp folder, which is removed at the end. It prints counts, and for a step that fails the names of the failing
+tests and the last lines the tools printed, all about invented files. Exit 0 when every step passes, 1 otherwise.
 """
 import argparse
 import hashlib
 import http.client
 import json
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -29,6 +33,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "packaging"))
+import build_component  # noqa: E402
 TESTS = ("test_cv_reader.py", "test_doc_score.py", "test_doc_photos.py", "test_athena_component.py")
 BESIDE = ("docs/athena-component.md",)   # read by test_athena_component.py
 NEEDED_SKIP_WORDS = ("tesseract", "ocr", "pdf", "pypdfium2", "openpyxl", "lark")   # such a skip means a part is missing
@@ -76,13 +82,14 @@ def hidden_env(temp):
     """A Windows environment with nothing of this PC's Tesseract in it, and this PC's Python only where the copy must
     ignore it."""
     system = os.environ.get("SystemRoot", r"C:\Windows")
-    empty, scratch = temp / "empty-localappdata", temp / "tmp"
-    empty.mkdir()
-    scratch.mkdir()
+    empty, scratch, no_data = temp / "empty-localappdata", temp / "tmp", temp / "empty-tessdata"
+    for folder in (empty, scratch, no_data):
+        folder.mkdir()
     return {"SystemRoot": system, "SYSTEMDRIVE": os.environ.get("SYSTEMDRIVE", "C:"),
             "PATH": str(Path(system) / "System32"), "LOCALAPPDATA": str(empty), "TEMP": str(scratch),
             "TMP": str(scratch), "USERPROFILE": str(temp), "HOMEDRIVE": os.environ.get("SYSTEMDRIVE", "C:"),
-            "PYTHONHOME": sys.base_prefix, "PYTHONPATH": str(Path(sys.base_prefix) / "Lib" / "site-packages")}
+            "PYTHONHOME": sys.base_prefix, "PYTHONPATH": str(Path(sys.base_prefix) / "Lib" / "site-packages"),
+            "TESSDATA_PREFIX": str(no_data)}
 
 
 def under(path, folder):
@@ -102,28 +109,47 @@ def free_port():
         return s.getsockname()[1]
 
 
-def health(port, wait=30):
-    """The service's /health answer, or None if it never answered."""
+def ask(port, token=None):
+    """(status, answer) of GET /health on this PC, or None when nothing answers on the port."""
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        connection.request("GET", "/health", headers={"X-Reader-Token": token} if token else {})
+        answer = connection.getresponse()
+        body = answer.read()
+        return answer.status, (json.loads(body) if answer.status == 200 else None)
+    except (OSError, ValueError):
+        return None
+
+
+def health(port, token, wait=30):
+    """The service's /health answer with the key, waiting for it to start, or None."""
     until = time.monotonic() + wait
     while time.monotonic() < until:
-        try:
-            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-            connection.request("GET", "/health")
-            answer = connection.getresponse()
-            return json.loads(answer.read()) if answer.status == 200 else None
-        except OSError:
-            time.sleep(0.5)
+        got = ask(port, token)
+        if got:
+            return got[1]
+        time.sleep(0.5)
     return None
 
 
+def committed(commit, name):
+    """A file of the repo as it was at commit."""
+    return subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "show", f"{commit}:{name}"],
+                          capture_output=True, check=True).stdout
+
+
 def check(component, port=None, say=print):
-    """Run every step; True when all pass. Prints counts and yes/no only."""
+    """Run every step; True when all pass."""
     component = Path(component).resolve()
     manifest = json.loads((component / "MANIFEST.json").read_text(encoding="utf-8"))
     wrong, extra = matches(component, manifest)
     say(f"component: {manifest['files']} files, {manifest['bytes'] / 1e6:.1f} MB, commit {manifest['commit'][:7]}, "
         f"API {manifest['api']}; {len(wrong)} not matching the manifest, {len(extra)} not in it")
     ok = not wrong and not extra
+    beyond = build_component.not_windows(manifest["fromWindows"]["python"] + manifest["fromWindows"]["tesseract"])
+    say(f"needs from Windows: {len(set(manifest['fromWindows']['python'] + manifest['fromWindows']['tesseract']))} DLLs, "
+        f"{len(beyond)} not Windows' own{': ' + ', '.join(beyond) if beyond else ''}")
+    ok &= not beyond
     temp = Path(tempfile.mkdtemp(prefix="athena-check-"))
     service = None
     try:
@@ -131,17 +157,16 @@ def check(component, port=None, say=print):
         shutil.copytree(component, athena)
         app = athena / "app"
         added = []
-        (app / "tests").mkdir()
-        for name in TESTS:
-            shutil.copyfile(ROOT / "tests" / name, app / "tests" / name)
-            added.append(f"app/tests/{name}")
-        for name in BESIDE:
+        commit = manifest["commit"]   # the tests and specs of the component's own commit, not today's checkout
+        for name in [f"tests/{n}" for n in TESTS] + list(BESIDE):
             (app / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, app / name)
+            (app / name).write_bytes(committed(commit, name))
             added.append(f"app/{name}")
         (temp / "specs").mkdir()
-        for spec in sorted((ROOT / "specs").glob("*.vcl")):
-            shutil.copyfile(spec, temp / "specs" / spec.name)
+        listing = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "--name-only", commit, "specs/"],
+                                 capture_output=True, text=True, check=True).stdout.split()
+        for name in (n for n in listing if n.endswith(".vcl")):
+            (temp / name).write_bytes(committed(commit, name))
         env = hidden_env(temp)
         python = athena / "python" / "python.exe"
 
@@ -186,19 +211,31 @@ def check(component, port=None, say=print):
         ok &= good
 
         port = port or free_port()
-        service = subprocess.Popen([str(python), "-I", "-B", str(app / "reader" / "cv_service.py"), "--data",
-                                    str(temp / "service-data"), "--port", str(port)], cwd=temp, env=env,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        answer = health(port)
-        good = bool(answer) and answer.get("api") == manifest["api"] and answer.get("ocr") == ["Tesseract"] \
-            and answer.get("fill") == ["xlsx", "docx"]
-        say(f"service /health from the copy: {'yes' if good else 'no'} "
-            f"(api {answer.get('api') if answer else '-'}, ocr {answer.get('ocr') if answer else '-'}, "
-            f"fill {answer.get('fill') if answer else '-'})")
+        token = secrets.token_hex(16)
+        (temp / "key.txt").write_text(token, encoding="utf-8")
+        if ask(port):
+            good, answer, refused = False, None, None
+            say(f"service: something already answers on port {port}; the copy's service was not started")
+        else:
+            service = subprocess.Popen([str(python), "-I", "-B", str(app / "reader" / "cv_service.py"), "--data",
+                                        str(temp / "service-data"), "--port", str(port), "--token-file",
+                                        str(temp / "key.txt")], cwd=temp, env=env, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL)
+            answer = health(port, token)
+            refused = ask(port)
+            alive = service.poll() is None   # the answers came from the process this check started
+            good = alive and bool(answer) and refused is not None and refused[0] == 401 \
+                and answer.get("api") == manifest["api"] and answer.get("ocr") == ["Tesseract"] \
+                and answer.get("fill") == ["xlsx", "docx"]
+            say(f"service from the copy: {'yes' if good else 'no'} (without the key: "
+                f"{refused[0] if refused else 'no answer'}; with it: api {answer.get('api') if answer else '-'}, "
+                f"ocr {answer.get('ocr') if answer else '-'}, fill {answer.get('fill') if answer else '-'}; "
+                f"still running: {'yes' if alive else 'no'})")
         ok &= good
-        service.terminate()
-        service.wait(timeout=30)
-        service = None
+        if service:
+            service.terminate()
+            service.wait(timeout=30)
+            service = None
 
         specs = sorted(str(p) for p in (temp / "specs").glob("*.vcl"))
         (temp / "prove.py").write_text(PROVE, encoding="utf-8")

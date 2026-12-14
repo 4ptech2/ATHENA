@@ -36,7 +36,7 @@ import struct
 import subprocess
 import sys
 import tarfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 LICENCES = ROOT / "packaging" / "offline" / "licences"
@@ -63,6 +63,21 @@ NEVER = ("samples/", "tests/", "docs/", "data/verified/", "data/eval/", "data/re
 
 API = re.compile(rb"^API = (\d+)", re.M)
 
+# What the copy may still take from the computer: Windows' own DLLs, there on every Windows 10 and later. A Visual C++
+# runtime (vcruntime*, msvcp*) or any other library is not on every computer, so a copy that needs one is refused.
+WINDOWS_SETS = re.compile(r"(api|ext)-ms-win-[a-z0-9-]+\.dll")
+WINDOWS_DLLS = frozenset(f"{name}.dll" for name in (
+    "advapi32", "bcrypt", "cabinet", "cfgmgr32", "comctl32", "comdlg32", "crypt32", "dbghelp", "dnsapi", "dwmapi", "gdi32",
+    "gdiplus", "imm32", "iphlpapi", "kernel32", "kernelbase", "mpr", "msi", "msimg32", "msvcrt", "mswsock", "ncrypt",
+    "netapi32", "normaliz", "ntdll", "ole32", "oleaut32", "powrprof", "psapi", "rpcrt4", "secur32", "setupapi", "shell32",
+    "shlwapi", "ucrtbase", "urlmon", "user32", "userenv", "usp10", "uxtheme", "version", "winhttp", "wininet", "winmm",
+    "wintrust", "wldap32", "ws2_32", "wtsapi32")) | {"winspool.drv"}
+
+
+def not_windows(names):
+    """The DLLs among names that Windows itself may not have."""
+    return sorted(n for n in names if n.lower() not in WINDOWS_DLLS and not WINDOWS_SETS.fullmatch(n.lower()))
+
 
 class Refused(Exception):
     """The build cannot go on: a folder, a file or a check is not what it must be."""
@@ -76,16 +91,24 @@ def sha256(data):
 
 def pe_imports(path):
     """The DLL names a Windows program or DLL loads at start or on first use (its import and delay-import tables)."""
-    data = Path(path).read_bytes()
+    try:
+        return _pe_imports(Path(path).read_bytes())
+    except (struct.error, ValueError, IndexError):   # cut short, or a name without its end
+        raise Refused(f"{Path(path).name} is not a readable Windows program") from None
+
+
+def _pe_imports(data):
     if data[:2] != b"MZ":
-        raise Refused(f"{Path(path).name} is not a Windows program")
+        raise ValueError("no MZ")
     pe = struct.unpack_from("<I", data, 0x3C)[0]
     if data[pe:pe + 4] != b"PE\0\0":
-        raise Refused(f"{Path(path).name} is not a Windows program")
+        raise ValueError("no PE")
     sections, optional_size = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
     optional = pe + 24
-    magic = struct.unpack_from("<H", data, optional)[0]
-    directories = optional + (96 if magic == 0x10B else 112)
+    wide = struct.unpack_from("<H", data, optional)[0] == 0x20B   # PE32+ (64-bit), else PE32
+    base = struct.unpack_from("<Q", data, optional + 24)[0] if wide else struct.unpack_from("<I", data, optional + 28)[0]
+    count = struct.unpack_from("<I", data, optional + (108 if wide else 92))[0]   # how many data directories it has
+    directories = optional + (112 if wide else 96)
     table = optional + optional_size
     spans = [struct.unpack_from("<IIII", data, table + 40 * i + 8) for i in range(sections)]
 
@@ -93,7 +116,7 @@ def pe_imports(path):
         for size, address, raw_size, raw in spans:
             if address <= rva < address + max(size, raw_size):
                 return rva - address + raw
-        raise Refused(f"{Path(path).name}: an import points outside the file")
+        raise ValueError("an import points outside the file")
 
     def text(rva):
         start = offset(rva)
@@ -101,15 +124,22 @@ def pe_imports(path):
 
     names = []
     for index, width, at in ((1, 20, 12), (13, 32, 4)):   # imports: Name at +12; delay imports: DllNameRVA at +4
+        if index >= count:
+            continue
         rva, size = struct.unpack_from("<II", data, directories + 8 * index)
         if not rva or not size:
             continue
         place = offset(rva)
         while True:
             entry = data[place:place + width]
-            if len(entry) < width or not any(entry):
+            if len(entry) < width:
+                raise ValueError("an import table runs past the end of the file")   # never read as fewer imports
+            if not any(entry):
                 break
-            names.append(text(struct.unpack_from("<I", entry, at)[0]))
+            name = struct.unpack_from("<I", entry, at)[0]
+            if index == 13 and not entry[0] & 1:   # an old delay import gives an address, not an RVA
+                name -= base
+            names.append(text(name))
             place += width
     return names
 
@@ -157,7 +187,8 @@ def _record(dist_info):
 
 def site_packages(python):
     """{path under python/: source} for the distributions ATHENA imports, as their RECORDs list them, each file
-    refused unless its bytes match the hash its installer recorded (a changed install is never copied)."""
+    refused unless its bytes match the hash its installer recorded (a changed install is never copied). Only RECORD
+    itself has no hash; direct_url.json is left out, as it names the folder the package was installed from."""
     packages = Path(python) / "Lib" / "site-packages"
     files = {}
     for name in DISTRIBUTIONS:
@@ -167,8 +198,13 @@ def site_packages(python):
         if not (found[0] / "RECORD").is_file():
             raise Refused(f"{found[0].name} has no RECORD: the install cannot be checked")
         for rel, digest in _record(found[0]):
-            if rel.startswith("..") or "__pycache__" in rel.split("/"):
-                continue   # a program for Scripts\, or a cache Python makes again
+            parts = PurePosixPath(rel).parts
+            if parts[0] == ".." or "__pycache__" in parts or rel == f"{found[0].name}/direct_url.json":
+                continue   # a program for Scripts\, a cache Python makes again, or where it was installed from
+            if ".." in parts or rel.startswith(("/", "\\")) or ":" in rel:
+                raise Refused(f"{name}: its RECORD names {rel}, outside site-packages")
+            if digest is None and rel != f"{found[0].name}/RECORD":
+                raise Refused(f"{name}: {rel} has no hash in its RECORD, so it cannot be checked")
             source = packages / rel
             if not source.is_file():
                 raise Refused(f"{name}: {rel} is in its RECORD but not installed")
@@ -207,6 +243,8 @@ def tesseract_files(tesseract):
     if not (tesseract / "tesseract.exe").is_file():
         raise Refused(f"{tesseract} has no tesseract.exe")
     inside, windows = dll_closure(["tesseract.exe"], tesseract)
+    if not_windows(windows):
+        raise Refused(f"Tesseract needs {', '.join(not_windows(windows))}, which it does not hold and Windows may not have")
     files = {name: tesseract / name for name in sorted(inside)}
     data = tesseract / "tessdata"
     for lang in LANGUAGES:
@@ -253,8 +291,9 @@ def licence_files(python, tesseract):
         if path.is_file():
             out[f"pypdfium2/{path.relative_to(pdfium).as_posix()}"] = path.read_bytes()
     for name in ("LICENSE", "AUTHORS"):
-        if (tesseract / "doc" / name).is_file():
-            out[f"tesseract-{name}.txt"] = (tesseract / "doc" / name).read_bytes()
+        if not (tesseract / "doc" / name).is_file():
+            raise Refused(f"Tesseract's doc folder has no {name}, which its licence asks to travel with it")
+        out[f"tesseract-{name}.txt"] = (tesseract / "doc" / name).read_bytes()
     return out
 
 
@@ -301,10 +340,25 @@ def versions(python, tesseract):
 
 # ---------- the folder ----------
 
+def _same(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def check_out(out):
-    """out, resolved: outside the repo or under its build/, and new or empty."""
+    """out, resolved: outside the repo or under its build/, and new or empty. The repo is also found by what the
+    folders are, not only by how they are written (\\\\?\\D:\\..., a share of the same drive)."""
     out = Path(out).resolve()
-    if (out == ROOT or ROOT in out.parents) and not (ROOT / "build" in out.parents or out == ROOT / "build"):
+    existing = out
+    while not existing.exists() and existing != existing.parent:
+        existing = existing.parent
+    chain = [existing, *existing.parents]
+    inside = out == ROOT or ROOT in out.parents or any(_same(p, ROOT) for p in chain)
+    build = ROOT / "build"
+    in_build = out == build or build in out.parents or any(_same(p, build) for p in chain)
+    if inside and not in_build:
         raise Refused(f"{out} is inside the repo: choose a folder outside it, or under build/")
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise Refused(f"{out} is not empty: choose a new folder (nothing is ever overwritten)")
@@ -343,8 +397,11 @@ def build(out, commit="HEAD", python=DEFAULT_PYTHON, tesseract=DEFAULT_TESSERACT
     partial.mkdir()
     entries = []
     try:
+        whole = partial.resolve()
         for rel in sorted(set(parts) | set(written)):
             target = partial / rel
+            if whole not in target.resolve().parents:
+                raise Refused(f"{rel} would be written outside the new folder")
             target.parent.mkdir(parents=True, exist_ok=True)
             if rel in parts:
                 shutil.copyfile(parts[rel], target)
@@ -359,6 +416,9 @@ def build(out, commit="HEAD", python=DEFAULT_PYTHON, tesseract=DEFAULT_TESSERACT
             "fromWindows": {"python": windows_needs(partial / "python"), "tesseract": tess_windows},
             "files": len(entries), "bytes": sum(e["size"] for e in entries), "entries": entries,
         }
+        if not_windows(manifest["fromWindows"]["python"]):
+            raise Refused(f"Python needs {', '.join(not_windows(manifest['fromWindows']['python']))}, which it does not "
+                          "hold and Windows may not have")
         (partial / "MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
         partial.rename(out / FOLDER)
     except BaseException:

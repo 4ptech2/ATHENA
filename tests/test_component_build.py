@@ -22,13 +22,18 @@ sys.path.insert(0, str(ROOT / "reader"))
 
 import build_component as bc  # noqa: E402
 import check_component as cc  # noqa: E402
+import cv_read  # noqa: E402
 import cv_text  # noqa: E402
+
+RUNTIME = json.dumps({"component": "ATHENA"}).encode()
 
 VERSIONS = ("3.11.9", "5.5.3.test", "1.87.0")
 
 
-def fake_pe(imports=(), delayed=()):
-    """A Windows program that is only its headers and an import table: it loads imports, and delayed on first use."""
+def fake_pe(imports=(), delayed=(), old_delay=False, directories=16):
+    """A Windows program that is only its headers and an import table: it loads imports, and delayed on first use.
+    old_delay writes the delayed names as an old linker did, as addresses rather than RVAs."""
+    base = 0x10000000   # small enough for an old 32-bit address
     names = list(imports) + list(delayed)
     first = 20 * (len(imports) + 1) + 32 * (len(delayed) + 1)
     strings, rvas = b"", []
@@ -36,7 +41,8 @@ def fake_pe(imports=(), delayed=()):
         rvas.append(0x1000 + first + len(strings))
         strings += name.encode("ascii") + b"\0"
     body = b"".join(struct.pack("<IIIII", 0, 0, 0, rva, 0) for rva in rvas[:len(imports)]) + bytes(20)
-    body += b"".join(struct.pack("<8I", 1, rva, 0, 0, 0, 0, 0, 0) for rva in rvas[len(imports):]) + bytes(32)
+    body += b"".join(struct.pack("<II6I", 0, base + rva, 0, 0, 0, 0, 0, 0) if old_delay else
+                     struct.pack("<8I", 1, rva, 0, 0, 0, 0, 0, 0) for rva in rvas[len(imports):]) + bytes(32)
     body += strings
     head = bytearray(0x200)
     head[0:2] = b"MZ"
@@ -44,6 +50,8 @@ def fake_pe(imports=(), delayed=()):
     head[0x40:0x44] = b"PE\0\0"
     struct.pack_into("<HHIIIHH", head, 0x44, 0x8664, 1, 0, 0, 0, 240, 0x22)
     struct.pack_into("<H", head, 0x58, 0x20B)
+    struct.pack_into("<Q", head, 0x58 + 24, base)
+    struct.pack_into("<I", head, 0x58 + 108, directories)
     directories = 0x58 + 112
     if imports:
         struct.pack_into("<II", head, directories + 8, 0x1000, 20 * (len(imports) + 1))
@@ -107,6 +115,8 @@ def fake_python(top):
             lines.append("../../Scripts/pypdfium2.exe,sha256=AAAA,1")
             put(packages / "pypdfium2" / "__pycache__" / "x.pyc")
             lines.append("pypdfium2/__pycache__/x.pyc,,")
+            put(packages / info / "direct_url.json", b'{"url": "file:///C:/Users/Someone/Downloads/x.whl"}')
+            lines.append(f"{info}/direct_url.json,,")
         lines.append(f"{info}/RECORD,,")
         put(packages / info / "RECORD", ("\n".join(lines) + "\n").encode())
     for name in ("pip/__init__.py", "rapidocr_onnxruntime/__init__.py", "onnxruntime/__init__.py", "numpy/__init__.py",
@@ -146,9 +156,14 @@ class ImportTables(unittest.TestCase):
             self.assertEqual(bc.pe_imports(path), ["a.dll", "B.DLL", "c.dll"])
             path.write_bytes(fake_pe())
             self.assertEqual(bc.pe_imports(path), [])
-            path.write_bytes(b"not a program")
-            with self.assertRaises(bc.Refused):
-                bc.pe_imports(path)
+            path.write_bytes(fake_pe(["a.dll"], delayed=["old.dll"], old_delay=True))
+            self.assertEqual(bc.pe_imports(path), ["a.dll", "old.dll"])
+            path.write_bytes(fake_pe(["a.dll"], delayed=["c.dll"], directories=2))   # no delay-import directory
+            self.assertEqual(bc.pe_imports(path), ["a.dll"])
+            for broken in (b"not a program", b"MZ", fake_pe(["a.dll"])[:0x210]):
+                path.write_bytes(broken)
+                with self.assertRaisesRegex(bc.Refused, "not a readable Windows program"):
+                    bc.pe_imports(path)
 
     @unittest.skipUnless(os.name == "nt", "a Windows Python")
     def test_this_python_loads_its_dll(self):
@@ -162,6 +177,12 @@ class ImportTables(unittest.TestCase):
         self.assertEqual(inside, {"tesseract.exe", "libtesseract-5.dll", "libleptonica-6.dll", "zlib1.dll",
                                   "libstdc++-6.dll", "libarchive-13.dll"})
         self.assertEqual(windows, {"kernel32.dll", "msvcrt.dll"})
+
+
+    def test_only_windows_own_dlls_may_come_from_the_computer(self):
+        self.assertEqual(bc.not_windows(["KERNEL32.dll", "api-ms-win-crt-heap-l1-1-0.dll", "msvcrt.dll", "WINSPOOL.DRV",
+                                         "vcruntime140.dll", "MSVCP140.dll", "zlib1.dll"]),
+                         ["MSVCP140.dll", "vcruntime140.dll", "zlib1.dll"])
 
 
 class Build(unittest.TestCase):
@@ -200,7 +221,7 @@ class Build(unittest.TestCase):
         self.assertEqual(packages, {"lark", "lark-1.3.1.dist-info", "openpyxl", "openpyxl-3.1.5.dist-info", "et_xmlfile",
                                     "et_xmlfile-2.0.0.dist-info", "pypdfium2", "pypdfium2-5.15.2.dist-info",
                                     "pypdfium2_raw", "pypdfium2_cfg"})
-        self.assertFalse([f for f in python if "__pycache__" in f])
+        self.assertFalse([f for f in python if "__pycache__" in f or f.endswith("direct_url.json")])
         self.assertEqual((athena / "python" / "python311._pth").read_bytes(),
                          b"Lib\r\nLib\\site-packages\r\nDLLs\r\n..\\app\\reader\r\n..\\app\\compiler\r\n..\\app\\vcl\r\n"
                          b"import site\r\n")
@@ -243,6 +264,27 @@ class Build(unittest.TestCase):
             self.build()
         self.assertFalse(self.out.exists() and any(self.out.iterdir()))
 
+    def test_a_record_must_stay_in_site_packages_and_hash_its_files(self):
+        record = self.python / "Lib" / "site-packages" / "et_xmlfile-2.0.0.dist-info" / "RECORD"
+        kept = record.read_bytes()
+        for line, why in ((b"et_xmlfile/../../../evil.py,sha256=AAAA,1\n", "outside site-packages"),
+                          (b"C:/evil.py,sha256=AAAA,1\n", "outside site-packages"),
+                          (b"et_xmlfile/__init__.py,,\n", "no hash")):
+            record.write_bytes(kept + line)
+            with self.assertRaisesRegex(bc.Refused, why):
+                self.build()
+        self.assertFalse(self.out.exists() and any(self.out.iterdir()))
+
+    def test_a_copy_that_needs_more_than_windows_is_refused(self):
+        put(self.tesseract / "libleptonica-6.dll", fake_pe(["zlib1.dll", "VCRUNTIME140.dll"]))
+        with self.assertRaisesRegex(bc.Refused, "Tesseract needs vcruntime140.dll"):
+            self.build()
+        put(self.tesseract / "libleptonica-6.dll", fake_pe(["zlib1.dll"]))
+        put(self.python / "DLLs" / "libssl-3.dll", fake_pe(["MSVCP140.dll"]))
+        with self.assertRaisesRegex(bc.Refused, "Python needs msvcp140.dll"):
+            self.build()
+        self.assertFalse(self.out.exists() and any(self.out.iterdir()))
+
     def test_what_the_reader_needs_must_be_there(self):
         (self.tesseract / "tessdata" / "configs" / "tsv").unlink()
         with self.assertRaisesRegex(bc.Refused, "configs/tsv"):
@@ -255,11 +297,18 @@ class Build(unittest.TestCase):
         put(self.tesseract / "tessdata" / "hin.traineddata")
         with self.assertRaisesRegex(bc.Refused, "openpyxl"):
             self.build()
+        (self.temp / "RECORD").rename(self.python / "Lib" / "site-packages" / "openpyxl-3.1.5.dist-info" / "RECORD")
+        (self.tesseract / "doc" / "AUTHORS").unlink()
+        with self.assertRaisesRegex(bc.Refused, "AUTHORS"):
+            self.build()
 
     def test_never_into_the_repo_and_never_over_a_folder(self):
         for inside in (ROOT, ROOT / "reader", ROOT / "docs" / "athena"):
             with self.assertRaisesRegex(bc.Refused, "inside the repo"):
                 bc.check_out(inside)
+        if os.name == "nt":   # the same folders written another way
+            with self.assertRaisesRegex(bc.Refused, "inside the repo"):
+                bc.check_out("\\\\?\\" + str(ROOT / "reader" / "new-folder"))
         under_build = ROOT / "build" / f"component-test-{uuid.uuid4().hex}"
         self.assertEqual(bc.check_out(under_build), under_build.resolve())
         self.assertFalse(under_build.exists())
@@ -293,8 +342,9 @@ class CheckHelpers(unittest.TestCase):
     def test_the_hidden_environment(self):
         with tempfile.TemporaryDirectory() as temp:
             env = cc.hidden_env(Path(temp))
-            self.assertEqual(sorted(p.name for p in Path(temp).iterdir()), ["empty-localappdata", "tmp"])
-        self.assertFalse({"TESSERACT_EXE", "TESSDATA_PREFIX"} & set(env))
+            self.assertEqual(sorted(p.name for p in Path(temp).iterdir()), ["empty-localappdata", "empty-tessdata", "tmp"])
+        self.assertNotIn("TESSERACT_EXE", env)
+        self.assertEqual(env["TESSDATA_PREFIX"], str(Path(temp) / "empty-tessdata"))
         self.assertEqual(env["PATH"], str(Path(env["SystemRoot"]) / "System32"))
         self.assertEqual(env["PYTHONHOME"], sys.base_prefix)   # traps the copy must ignore
         self.assertEqual(env["LOCALAPPDATA"], str(Path(temp) / "empty-localappdata"))
@@ -312,11 +362,28 @@ class OwnTesseract(unittest.TestCase):
             with mock.patch.dict(os.environ, env, clear=True), \
                     mock.patch.object(sys, "executable", str(athena / "python" / "python.exe")):
                 self.assertIsNone(cv_text.own_tesseract())   # no MANIFEST.json: not the runtime
+                put(athena / "MANIFEST.json", b"{}")   # someone else's manifest
+                self.assertIsNone(cv_text.own_tesseract())
                 self.assertNotEqual(cv_text.find_tesseract(), str(athena / "tesseract" / "tesseract.exe"))
-                put(athena / "MANIFEST.json", b"{}")
-                self.assertEqual(cv_text.find_tesseract(), str(athena / "tesseract" / "tesseract.exe"))
+                put(athena / "MANIFEST.json", RUNTIME)
+                own = str(athena / "tesseract" / "tesseract.exe")
+                self.assertEqual(cv_text.find_tesseract(), own)
+                self.assertEqual(cv_text._own_data(own), ["--tessdata-dir", str(athena / "tesseract" / "tessdata")])
+                self.assertEqual(cv_text._own_data(str(other)), [])   # another Tesseract keeps its own ways
                 os.environ["TESSERACT_EXE"] = str(other)
                 self.assertEqual(cv_text.find_tesseract(), str(other))   # the launcher may still name one
+
+    def test_no_data_is_kept_inside_the_runtime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            athena = Path(temp) / "athena"
+            put(athena / "MANIFEST.json", RUNTIME)
+            with mock.patch.object(cv_read, "REPO", athena / "app"):
+                for inside in (athena / "data", athena, athena / "app" / "reader" / "out"):
+                    with self.assertRaises(SystemExit):
+                        cv_read.outside_repo(inside)
+                self.assertEqual(cv_read.outside_repo(Path(temp) / "ATHENA-data"), (Path(temp) / "ATHENA-data").resolve())
+                (athena / "MANIFEST.json").unlink()   # a checkout's parent folder is not the runtime
+                self.assertEqual(cv_read.outside_repo(athena / "data"), (athena / "data").resolve())
 
 
 if __name__ == "__main__":

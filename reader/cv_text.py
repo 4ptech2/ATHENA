@@ -14,6 +14,7 @@ pypdfium2 (requirements-reader.txt) is needed for PDFs and JPEG photos, Tesserac
 text files need neither.
 """
 import datetime as dt
+import json
 import os
 import re
 import shutil
@@ -284,11 +285,25 @@ def page_kind(text, facts):
 
 # ---- Tesseract -------------------------------------------------------------------------------------------------------
 
+def runtime_folder(folder):
+    """True when folder is ATHENA's private runtime, athena\\ (KB-1, D180): its MANIFEST.json names the component."""
+    try:
+        return json.loads((Path(folder) / "MANIFEST.json").read_text(encoding="utf-8")).get("component") == "ATHENA"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def own_tesseract():
-    """ATHENA's own Tesseract when this Python is the private runtime's (KB-1, D180): athena\\python beside
-    athena\\tesseract and athena\\MANIFEST.json. None for any other Python."""
+    """ATHENA's own Tesseract when this Python is the private runtime's: athena\\python beside athena\\tesseract.
+    None for any other Python."""
     home = Path(sys.executable).resolve().parent.parent
-    return str(home / "tesseract" / "tesseract.exe") if (home / "MANIFEST.json").is_file() else None
+    return str(home / "tesseract" / "tesseract.exe") if runtime_folder(home) else None
+
+
+def _own_data(exe):
+    """The runtime's own Tesseract always reads its own data, whatever TESSDATA_PREFIX says on the computer."""
+    own = own_tesseract()
+    return ["--tessdata-dir", str(Path(own).parent / "tessdata")] if own and Path(exe) == Path(own) else []
 
 
 def find_tesseract():
@@ -302,7 +317,7 @@ def find_tesseract():
 
 
 def tesseract_languages(exe):
-    done = subprocess.run([exe, "--list-langs"], capture_output=True, timeout=60, **_quiet())
+    done = subprocess.run([exe, "--list-langs", *_own_data(exe)], capture_output=True, timeout=60, **_quiet())
     return {line.strip() for line in done.stdout.decode("utf-8", "replace").splitlines()[1:] if line.strip()}
 
 
@@ -335,7 +350,7 @@ def _from_tsv(tsv):
 
 
 def _tesseract(path, exe, *args, timeout=240):
-    done = subprocess.run([exe, str(path), "stdout", *args], capture_output=True, timeout=timeout,
+    done = subprocess.run([exe, str(path), "stdout", *_own_data(exe), *args], capture_output=True, timeout=timeout,
                           env={**os.environ, "OMP_THREAD_LIMIT": "1"}, **_quiet())
     return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
 
