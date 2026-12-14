@@ -70,6 +70,10 @@ def request_text(request, book=None):
     return request
 
 
+# Where the person sends a practice run's differences (D177): KRONOS Offline keeps no report for Claude Code to read
+PRACTICE_ADVICE = "send the differences below, with the recipe, to Claude Code."
+
+
 class Wizard:
     def __init__(self, data, today=None):
         self.data = data
@@ -205,6 +209,30 @@ class Wizard:
                "practice_note": run.practice_note,
                "practice_steps": engine.practice_steps(path.name, practice.name) if practice else []}
         return out
+
+    # ---------- the practice run (D81, D177) ----------
+
+    def check_practice(self, id, pasted):
+        """What Excel wrote in the practice run (column A of the sheet ForgePilot, pasted), checked against KRONOS's
+        practice tests as KRONOS.exe's Check a practice run does: {agrees, words, details}. Advice only: the recipe,
+        its status and the conversation stay as they are."""
+        run = self._run(id)
+        attempt = run.proven()
+        if attempt is None:
+            raise WizardError("Only a proven recipe has a practice run.")
+        if attempt.proof.offline_only:   # D118: no macro, so no practice run
+            raise WizardError(engine.OFFLINE_SAVE)
+        text, why = engine.practice_module(attempt.proof)
+        if text is None:
+            raise WizardError(f"This recipe has no practice run: {why}.")
+        if not str(pasted).strip():
+            raise WizardError(engine.PRACTICE_EMPTY)
+        try:
+            problems = run.check_practice(pasted)
+        except ValueError as ex:   # a paste it can't read: engine.PRACTICE_NOT_WHOLE
+            raise WizardError(str(ex)) from None
+        agrees, words, details = engine.practice_verdict(problems, pasted, PRACTICE_ADVICE)
+        return {"agrees": agrees, "words": words, "details": details}
 
     # ---------- what the page shows ----------
 

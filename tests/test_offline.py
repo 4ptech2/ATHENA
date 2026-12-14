@@ -16,6 +16,7 @@ Playwright these skip; with KRONOS_OFFLINE_REQUIRED=1 (CI's build-offline.yml) t
     KRONOS_OFFLINE_BROWSER_PATH=<exe> a browser already on this computer, instead of Playwright's own
     KRONOS_OFFLINE_SHOTS=<folder>     save screenshots of the page there
 """
+import datetime as dt
 import http.server
 import json
 import os
@@ -60,6 +61,12 @@ EXAMPLE = (ROOT / "vcl" / "examples" / "example1_rev3.vcl").read_text(encoding="
 BROKEN = EXAMPLE.replace("GOAL ", "GOLA ", 1)   # an unknown key and a missing GOAL: two checker errors
 FAILING = EXAMPLE.replace("RESULT >= PRE_COUNTIF", "RESULT < PRE_COUNTIF", 1)   # a TEST that fails
 REQUEST = "Delete every cancelled order from the Orders sheet, then sort the rest by order date, newest first."
+
+
+def practice_paste():
+    """What Excel writes on the sheet ForgePilot when it agrees with the practice tests (D177), from the interpreter."""
+    from vcl_pilot import expected_lines
+    return "\r\n".join(expected_lines([("spec.vcl", EXAMPLE)], dt.date.fromisoformat(TODAY)))
 QUESTION_REPLY = "```vcl\n# QUESTION: Which sheet holds the orders?\n```"
 
 
@@ -583,6 +590,9 @@ class UnderPyodide(unittest.TestCase):
                  ("wizard_call", ["meaning", "r1", json.dumps(["VERDICT: MISMATCH\nREASONS:\n- It sorts newest first."])],
                   False),
                  ("wizard_call", ["save", "r1", json.dumps([{"ws": "Orders"}])], False),
+                 ("wizard_call", ["practice", "r1", json.dumps([practice_paste()])], False),   # D177
+                 ("wizard_call", ["practice", "r1", json.dumps([practice_paste().replace("RESULT=", "RESULT=9")])], False),
+                 ("wizard_call", ["practice", "r1", json.dumps(["DATE 14/12/2026"])], False),
                  ("wizard_call", ["recipe", "f1", json.dumps([texts[2]["text"], "guide.docx"])], True),
                  ("wizard_call", ["save", "f1", json.dumps([{"ws": "NCR Register"}])], False),
                  ("words", [], False),
@@ -597,6 +607,10 @@ class UnderPyodide(unittest.TestCase):
                              input=json.dumps(cases), capture_output=True, text=True, encoding="utf-8", timeout=900)
         self.assertEqual(run.returncode, 0, run.stderr[-3000:])
         answers = json.loads(run.stdout)["answers"]
+        practice = [json.loads(answers[f"{n}: wizard_call"]["json"]) for n, (fn, a, st) in enumerate(calls)
+                    if fn == "wizard_call" and a[0] == "practice"]
+        self.assertEqual([p.get("result", {}).get("agrees") for p in practice], [True, False, None])   # D177
+        self.assertEqual(practice[2]["message"][:30], "That isn't a whole practice ru")
         folder = temp("kronos python bridge ")
         for n, (fn, a, st) in enumerate(calls):
             a = [str(folder) if x == "/kronos-data" else (base64.b64decode(x["$b64"]) if isinstance(x, dict) else x) for x in a]

@@ -18,6 +18,7 @@ import kronos_engine as engine  # noqa: E402
 import kronos_web  # noqa: E402
 import kronos_wizard as kw  # noqa: E402
 from kronos_ai import FakeAI, render  # noqa: E402
+from vcl_pilot import expected_lines  # noqa: E402
 
 TODAY = dt.date(2026, 11, 16)
 EXAMPLE = (ROOT / "vcl" / "examples" / "example1_rev3.vcl").read_text(encoding="utf-8")
@@ -251,6 +252,69 @@ class Meaning(unittest.TestCase):   # the meaning check in KRONOS Offline (D176)
         self.assertIsNone(self.wizard.view("r1")["meaning"])
 
 
+class Practice(unittest.TestCase):   # the practice-run check in KRONOS Offline (D177): KRONOS.exe's, by paste
+    def setUp(self):
+        self.data = Path(tempfile.mkdtemp(prefix="kronos practice "))
+        self.addCleanup(shutil.rmtree, self.data, True)
+        self.wizard = kw.Wizard(self.data / "browser", TODAY)
+
+    def test_the_same_verdict_as_kronos_exe(self):
+        exe = engine.Run(REQUEST, FakeAI([reply(EXAMPLE)]), self.data / "exe", TODAY)
+        self.assertEqual(exe.start(), "proven")
+        good = expected_lines([(engine.SPEC_NAME, exe.proven().proof.spec)], TODAY)
+        w = self.wizard
+        w.ask("r1", REQUEST)
+        w.paste("r1", reply(EXAMPLE))
+        w.save("r1", {"ws": "Orders"})
+        before = w.view("r1")
+        pastes = ["\r\n".join(good), "\n".join(good[:-3]),
+                  "\n".join(line.replace("RESULT=", "RESULT=9", 1) if line.startswith("TEST ") else line for line in good)]
+        for pasted in pastes:
+            problems = exe.check_practice(pasted)
+            got = w.check_practice("r1", pasted)
+            self.assertEqual((got["agrees"], got["details"]), (not problems, problems[:20]))
+            self.assertEqual(w.runs["r1"].practice_check, exe.practice_check)   # the same check, kept the same way
+        tests = sum(1 for line in good if line.startswith("TEST "))
+        self.assertEqual(w.check_practice("r1", pastes[0])["words"],
+                         f"Excel gave the same answers as KRONOS's practice tests: {tests} tests, with the same results, "
+                         "cell values and colours. The macro is ready to try on a copy of your workbook.")
+        self.assertEqual(w.check_practice("r1", pastes[0])["details"], [])
+        self.assertTrue(w.check_practice("r1", pastes[1])["words"].startswith("That isn't a whole practice run."))
+        differing = len(exe.check_practice(pastes[2]))
+        self.assertEqual(w.check_practice("r1", pastes[2])["words"],
+                         f"Excel did something different from KRONOS's tests ({differing} differences). Don't use this "
+                         "macro on real data yet: send the differences below, with the recipe, to Claude Code.")
+        kept = w.runs["r1"].practice_check
+        for unreadable in ["DATE 14/12/2026", "TEST results", "SPEC", "DATE", "\n".join(good[:3] + ["TEST x"])]:
+            with self.assertRaises(kw.WizardError) as caught:   # the wrong sheet, or a cell that only looks like one
+                w.check_practice("r1", unreadable)
+            self.assertEqual(str(caught.exception), engine.PRACTICE_NOT_WHOLE)
+            self.assertEqual(w.runs["r1"].practice_check, kept)   # refused before anything is kept
+        self.assertEqual(w.view("r1"), before)   # advice only: the recipe, its status and the conversation stay
+
+    def test_only_a_proven_macro_with_a_practice_run_is_checked(self):
+        w = self.wizard
+        w.ask("r1", REQUEST)
+        with self.assertRaisesRegex(kw.WizardError, "Only a proven recipe has a practice run."):
+            w.check_practice("r1", "PILOT 1 spec(s)")
+        with self.assertRaisesRegex(kw.WizardError, "KRONOS lost this request"):
+            w.check_practice("nobody", "PILOT 1 spec(s)")
+        build = (ROOT / "vcl" / "examples" / "example4_build.vcl").read_text(encoding="utf-8")
+        self.assertEqual(w.recipe("b1", build, "build.vcl")["status"], "proven")
+        with self.assertRaisesRegex(kw.WizardError, r"^This recipe has no practice run: a set of macros \(BUILD\)"):
+            w.check_practice("b1", "PILOT 1 spec(s)")
+        document = (ROOT / "vcl" / "examples" / "example5_document.vcl").read_text(encoding="utf-8")
+        self.assertEqual(w.recipe("d1", document, "letter.vcl")["status"], "proven")
+        with self.assertRaises(kw.WizardError) as caught:   # runs in KRONOS Offline only: no macro, no practice run
+            w.check_practice("d1", "PILOT 1 spec(s)")
+        self.assertEqual(str(caught.exception), engine.OFFLINE_SAVE)
+        self.assertEqual(w.recipe("f1", EXAMPLE, "orders.vcl")["status"], "proven")   # a file's recipe has one
+        with self.assertRaisesRegex(kw.WizardError, "^Paste column A of the sheet ForgePilot first.$"):
+            w.check_practice("f1", "  \n")
+        good = expected_lines([(engine.SPEC_NAME, w.runs["f1"].proven().proof.spec)], TODAY)
+        self.assertTrue(w.check_practice("f1", "\n".join(good))["agrees"])
+
+
 class Bridge(unittest.TestCase):
     def test_the_page_gets_canonical_json_and_words(self):
         folder = Path(tempfile.mkdtemp(prefix="kronos bridge "))
@@ -270,6 +334,10 @@ class Bridge(unittest.TestCase):
         self.assertTrue(text.startswith(engine.MEANING_PROMPT.read_text(encoding="utf-8").rstrip("\n")))
         view = json.loads(kronos_web.wizard_call("meaning", "r1", json.dumps([MATCH])))["view"]
         self.assertEqual(view["meaning"]["verdict"], "MATCH")
+        result = json.loads(kronos_web.wizard_call("practice", "r1", json.dumps(["PILOT 1 spec(s)"])))["result"]   # D177
+        self.assertEqual((result["agrees"], result["words"][:29]), (False, "That isn't a whole practice r"))
+        bad = json.loads(kronos_web.wizard_call("practice", "r1", json.dumps([""])))
+        self.assertEqual((bad["ok"], bad["message"]), (False, "Paste column A of the sheet ForgePilot first."))
         words = json.loads(kronos_web.words())
         self.assertIn("Calibration", words["example"])
         self.assertEqual(len(words["prompt_sha256"]), 64)

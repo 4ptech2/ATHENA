@@ -482,6 +482,27 @@ def practice_module(proof):
     return text, ""
 
 
+PRACTICE_EMPTY = "Paste column A of the sheet ForgePilot first."
+PRACTICE_NOT_WHOLE = ("That isn't a whole practice run. On the sheet ForgePilot click the A column header, press "
+                      "Ctrl+C, and paste everything here again.")
+
+
+def practice_verdict(problems, pasted, advice):
+    """KRONOS's words for a practice run's check (D81), the same in KRONOS.exe and KRONOS Offline (D177):
+    (agrees, words, the first 20 differences). advice ends the words when Excel did something different: where
+    the person sends the differences."""
+    tests = sum(1 for line in str(pasted).splitlines() if line.strip().startswith("TEST "))
+    if not problems:
+        return True, (f"Excel gave the same answers as KRONOS's practice tests: {tests} test{'' if tests == 1 else 's'}"
+                      ", with the same results, cell values and colours. The macro is ready to try on a copy of "
+                      "your workbook."), []
+    if any(p.startswith(("no DATE line", "no END line")) for p in problems):
+        return False, PRACTICE_NOT_WHOLE, problems[:20]
+    return False, (f"Excel did something different from KRONOS's tests ({len(problems)} "
+                   f"difference{'' if len(problems) == 1 else 's'}). Don't use this macro on real data yet: {advice}"), \
+        problems[:20]
+
+
 def practice_steps(module_file, practice_file):
     return ["Try it safely first, on practice data:",
             "1. In Excel 2016 click File > New > Blank workbook (a new, empty one: the practice run refuses any "
@@ -865,7 +886,10 @@ class Run:
         if attempt is None or attempt.proof.kind != "TASK":
             raise ValueError("a practice run needs a proven single macro")
         lines = [line for line in str(pasted).replace("\r\n", "\n").replace("\r", "\n").split("\n")]
-        problems = pilot_check(lines, [(SPEC_NAME, attempt.proof.spec)])
+        try:
+            problems = pilot_check(lines, [(SPEC_NAME, attempt.proof.spec)])
+        except (ValueError, IndexError):   # a line it can't read (a DATE not as YYYY-MM-DD, a TEST without its number)
+            raise ValueError(PRACTICE_NOT_WHOLE) from None   # D177: not column A of the sheet ForgePilot
         date = next((line.split(" ", 1)[1].strip() for line in lines if line.strip().startswith("DATE ")), "")
         self.practice_check = {"agrees": not problems, "date": date, "differences": len(problems),
                                "first": problems[:20]}
