@@ -1,4 +1,4 @@
-// KRONOS offline: a tiny web server for the app folder, using only what Node.js already has.
+// ATHENA offline: a tiny web server for the app folder, using only what Node.js already has.
 // Nothing leaves this computer: it listens on localhost only.
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
@@ -30,14 +30,14 @@ const server = createServer(async (req, res) => {
 })
 
 server.on('error', (error) => {
-  if (error.code === 'EADDRINUSE') console.log(`\nPort ${PORT} is busy. KRONOS may already be running: open http://localhost:${PORT}/ in your browser.\n`)
+  if (error.code === 'EADDRINUSE') console.log(`\nPort ${PORT} is busy. ATHENA may already be running: open http://localhost:${PORT}/ in your browser.\n`)
   else console.log(error.message)
   process.exit(1)
 })
 
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://localhost:${PORT}/`
-  console.log(`\nKRONOS Offline, version dev\nKRONOS is running at ${url}\nKeep this window open while you use it. Close it (or press Ctrl+C) to stop.\n`)
+  console.log(`\nATHENA Offline, version dev\nATHENA is running at ${url}\nKeep this window open while you use it. Close it (or press Ctrl+C) to stop.\n`)
   const open = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`
   exec(open, () => {})
 })

@@ -1,13 +1,13 @@
-# The KRONOS glossary: welding, pressure-vessel, estimation and shop words (D133, E1)
+# The ATHENA glossary: welding, pressure-vessel, estimation and shop words (D133, E1)
 
 In-house (D25): written by Claude through our pipeline from the words KGC's own documents use (the survey,
 `docs/kgc-documents.md`), and, from D152, the words of BlueForce's workers and their trades (English and Hindi), for
-Boss to read and correct. **It is for understanding requests, never for answers:** KRONOS
-uses it to match the words a person types to the recipes it already has (the recipe finder, `compiler/kronos_finder.py`)
+Boss to read and correct. **It is for understanding requests, never for answers:** ATHENA
+uses it to match the words a person types to the recipes it already has (the recipe finder, `compiler/athena_finder.py`)
 and, from March 2027, to teach the model KGC's way of writing requests. No number, rule or code value here is used in a
 calculation; those come only from Boss's confirmed rules (`docs/engineering-knowledge-plan.md`).
 
-How to read a row: **Term**, the word KRONOS files it under; **Means**, a plain meaning; **Also written as**, other ways
+How to read a row: **Term**, the word ATHENA files it under; **Means**, a plain meaning; **Also written as**, other ways
 people write it, separated by `;` (single words are matched by the recipe finder, phrases help people and the model);
 **Area**: welding, vessel, NDE, quality, estimation or shop.
 

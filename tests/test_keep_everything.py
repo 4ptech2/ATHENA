@@ -1,10 +1,10 @@
-"""KRONOS Offline version 6, part 6b (D119): a changed copy that keeps everything.
+"""ATHENA Offline version 6, part 6b (D119): a changed copy that keeps everything.
 
 When a recipe moves no row and no sheet, the copy is the uploaded file with only the changed cells written into its
-XML (compiler/kronos_patch.py): every other part stays byte for byte, so the WPS look-alike keeps its pictures, print
+XML (compiler/athena_patch.py): every other part stays byte for byte, so the WPS look-alike keeps its pictures, print
 area, page break and merged cells. Fills and number formats get a new cell style beside the cell's own; a changed
 formula drops the calculation chain; Excel recalculates on opening. A row that moves still gets the full copy.
-(The round trip of every recipe's TESTs in tests/test_kronos_book.py runs through both writers.)
+(The round trip of every recipe's TESTs in tests/test_athena_book.py runs through both writers.)
 """
 import datetime as dt
 import io
@@ -52,13 +52,13 @@ def task(ops, args="ws As Worksheet", modifies="MODIFIES $ws", sheet="WPS", fixt
 @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
 class KeepsEverything(unittest.TestCase):
     def apply(self, text, data, sheet="WPS", name="form.xlsx"):
-        import kronos_book as kb
+        import athena_book as kb
         result, out = kb.apply(text, data, name, {"ws": sheet}, TODAY)
         self.assertTrue(result["ok"], result["message"])
         return result, out
 
     def test_the_wps_comes_back_byte_for_byte_but_for_its_changed_cells(self):
-        import kronos_book as kb
+        import athena_book as kb
         result, out = kb.apply(REVISION, WPS, "wps_form.xlsx", {"ws": "WPS", "rev": "R1", "dateText": "20/11/2026"},
                                TODAY)
         self.assertTrue(result["ok"] and result["kept_everything"], result["message"])
@@ -126,15 +126,15 @@ class KeepsEverything(unittest.TestCase):
         self.assertEqual(openpyxl.load_workbook(io.BytesIO(out))["WPS"]["R29"].value, 0.5)
 
     def test_rows_that_move_still_get_the_full_copy(self):
-        from test_kronos_book import EXAMPLE, orders, save
-        import kronos_book as kb
+        from test_athena_book import EXAMPLE, orders, save
+        import athena_book as kb
         result, out = kb.apply(EXAMPLE, save(orders()), "orders.xlsx", {"ws": "Orders"}, TODAY)
         self.assertTrue(result["ok"], result["message"])
         self.assertFalse(result["kept_everything"])
         self.assertEqual(openpyxl.load_workbook(io.BytesIO(out))["Orders"].max_row, 11)
 
     def test_a_row_op_on_a_form_with_merged_cells_is_refused(self):
-        import kronos_book as kb
+        import athena_book as kb
         text = task(["LOOP_ROWS dir=up from=7 to=7 var=r", "  DELETE_ROW($ws, r)"])
         result, out = kb.apply(text, WPS, "form.xlsx", {"ws": "WPS"}, TODAY)
         self.assertIsNone(out)   # its own TESTs fail too: the macro refuses it (D113)

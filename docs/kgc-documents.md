@@ -1,6 +1,6 @@
 # The KGC documents survey (Phase 1 of `docs/kgc-documents-plan.md`, D107)
 
-What KRONOS must fill in each of Boss's KGC samples (`samples/kgc/`, D106), where each value comes from, the jobs a
+What ATHENA must fill in each of Boss's KGC samples (`samples/kgc/`, D106), where each value comes from, the jobs a
 person will ask for, the engineering rules the samples' own formulas use, and what VCL 0.6 can't say yet. It was made
 by reading copies of the samples outside the repo (`python -I`, openpyxl for the workbooks, `zipfile` and
 `xml.etree` for the Word files); nothing in the repo reads the samples (`tests/test_samples.py`).
@@ -12,14 +12,14 @@ prices or people's names: the look-alikes of Phase 2 invent their own.
 
 | Source | Meaning |
 | --- | --- |
-| **sheet** | another cell of the same workbook (a formula today, or a value KRONOS copies) |
+| **sheet** | another cell of the same workbook (a formula today, or a value ATHENA copies) |
 | **file** | the second uploaded file: another workbook (D105 answer 4), for example an older WPS or the estimation workbook |
 | **typed** | the person's request ("for 16 mm plate", "client is ...") |
 | **rule** | one of the engineering rules in section 6, each taken from a sample's own formula |
-| **AI** | text the AI writes (assumptions, remarks, queries); KRONOS marks it `AI_TEXT`, "check this" |
-| **fixed** | the form's own text: labels, format numbers, terms and conditions; KRONOS never changes it |
+| **AI** | text the AI writes (assumptions, remarks, queries); ATHENA marks it `AI_TEXT`, "check this" |
+| **fixed** | the form's own text: labels, format numbers, terms and conditions; ATHENA never changes it |
 
-**Kinds:** text, number, date, formula (KRONOS writes the formula, Excel computes it), picture (KRONOS keeps it).
+**Kinds:** text, number, date, formula (ATHENA writes the formula, Excel computes it), picture (ATHENA keeps it).
 
 ## 1. Welding Procedure Specification (WPS), Excel
 
@@ -179,7 +179,7 @@ QF-MKT-010) with "Page n of m"; one logo. Annexures A to H in order.
 ## 6. The engineering rules in the samples' formulas
 
 Only rules a sample writes as a formula (D25). A value a sample shows without a formula (the ASME calculations of
-section 4, the qualified ranges written as text in the WPS) is not a rule KRONOS may compute: it is typed, or AI text
+section 4, the qualified ranges written as text in the WPS) is not a rule ATHENA may compute: it is typed, or AI text
 marked to check, until Boss gives the rule.
 
 | Rule | Formula (as the sample writes it) | Sample cell |
@@ -189,7 +189,7 @@ marked to check, until Boss gives the rule.
 | Heat input within the WPS limit | `=IF(S33<=$N$27,"OK","OVER LIMIT")`; P104 `=IF(AND(S34<=$N$27,R34>=$N$28),"OK","OUT OF RANGE")` | WPS P105 T33, P104 T34 |
 | PQR run inside the WPS range | `=IF(AND(V>=L,W<=M,X>=N,Y<=O,Z>=P,Z<=Q),"Yes","No")` | WPS AC33 |
 | A range shown as text | `=L33&"–"&M33`; `=TEXT(R33,"0.00")&" – "&TEXT(S33,"0.00")` | WPS D33:H33 |
-| Qualified thickness | 0.5t to 2t, written as text ("7 to 28 mm (0.5t to 2t ...)") with no formula | WPS P105 F28 (text only: KRONOS computes it only once Boss confirms the rule) |
+| Qualified thickness | 0.5t to 2t, written as text ("7 to 28 mm (0.5t to 2t ...)") with no formula | WPS P105 F28 (text only: ATHENA computes it only once Boss confirms the rule) |
 | Shell OD | `=R9+2*S9` (OD = ID + 2 x thickness) | register Q9:Q14; Enq Summary Q2:Q5 |
 | bar to kg/cm2 | `=ROUND(18*1.01972,2)` | register W9:W14; Enq Summary W2:W5 |
 | Ring raw weight | `=PI()/4*((OD+2*fa)^2-(ID-2*fa)^2)*(H+2*fa)*density` | BOM-RM M5 |
@@ -243,4 +243,4 @@ marked to check, until Boss gives the rule.
    table F), fields in the header and footer.
 8. Write a number as text in the Indian grouping (`2,89,000`).
 9. Write a cell note (comment) (the register's notes).
-10. Page numbers in a contents table, which depend on Word's layout: KRONOS can't prove them.
+10. Page numbers in a contents table, which depend on Word's layout: ATHENA can't prove them.

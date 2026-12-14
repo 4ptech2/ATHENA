@@ -4,7 +4,7 @@
 Option Explicit
 
 Private Const SANDBOX_MAX_ROOT As Long = 120
-Private Const SANDBOX_TEST_ROOT As Long = 17   ' the interpreter's C:\KRONOS_SANDBOX
+Private Const SANDBOX_TEST_ROOT As Long = 17   ' the interpreter's C:\ATHENA_SANDBOX
 Private gOut As Worksheet
 Private gLine As Long
 
@@ -160,7 +160,7 @@ Private Function SandboxNewRoot() As String
     Dim root As String
     Dim n As Long
     If Len(Environ$("TEMP")) = 0 Then Err.Raise vbObjectError + 513, "SandboxNewRoot", "TEMP is not set"
-    stem = SandboxFso().GetAbsolutePathName(Environ$("TEMP") & "\KGC_KRONOS_SANDBOX_" & Format$(Now, "yyyymmdd_hhnnss"))
+    stem = SandboxFso().GetAbsolutePathName(Environ$("TEMP") & "\KGC_ATHENA_SANDBOX_" & Format$(Now, "yyyymmdd_hhnnss"))
     For n = 1 To 99
         root = stem & "_" & n
         If Not SandboxFso().FolderExists(root) And Not SandboxFso().FileExists(root) Then Exit For
@@ -244,7 +244,7 @@ Private Sub PilotSpec_task_12()
     result = Empty
     For i = 1 To 1
         ForgeClearLog
-        result = RouteJobPacks(ThisWorkbook.Worksheets("Tracker"), root & "\Dump", "X:\KRONOS_NO_SUCH_FOLDER")
+        result = RouteJobPacks(ThisWorkbook.Worksheets("Tracker"), root & "\Dump", "X:\ATHENA_NO_SUCH_FOLDER")
     Next i
     ForgeSandboxUnlock
     PilotReport 45, result, True, root, Array("Tracker", "Notes")

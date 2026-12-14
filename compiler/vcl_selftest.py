@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "vcl"))
 sys.path.insert(0, str(ROOT / "tests"))
 from semantics import XlError  # noqa: E402
 from conformance_cases import CASES  # noqa: E402
-from vcl_fixtures import vba_text  # noqa: E402,F401  (vba_text lives there: KRONOS.exe needs it, D81)
+from vcl_fixtures import vba_text  # noqa: E402,F401  (vba_text lives there: ATHENA.exe needs it, D81)
 
 CASES_PER_PROC = 40   # keeps each VBA procedure small
 MAX_LINE = 1000       # VBA allows 1023 characters per line
@@ -263,7 +263,7 @@ End Function
 '''
 
 
-NO_VBA = {"number_text", "date_text"}   # a DOCUMENT's functions (D115): KRONOS Offline fills Word, no macro does
+NO_VBA = {"number_text", "date_text"}   # a DOCUMENT's functions (D115): ATHENA Offline fills Word, no macro does
 
 
 def selftest_module(cases=None):

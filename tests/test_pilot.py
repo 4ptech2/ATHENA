@@ -35,7 +35,7 @@ class Module(unittest.TestCase):
         self.assertEqual(calls, [
             'RouteJobPacks(ThisWorkbook.Worksheets("Tracker"), root & "\\Dump", root & "\\Jobs")',
             'RouteJobPacks(ThisWorkbook.Worksheets("Tracker"), root & "\\Dump", root & "\\Jobs")',
-            'RouteJobPacks(ThisWorkbook.Worksheets("Tracker"), root & "\\Dump", "X:\\KRONOS_NO_SUCH_FOLDER")',
+            'RouteJobPacks(ThisWorkbook.Worksheets("Tracker"), root & "\\Dump", "X:\\ATHENA_NO_SUCH_FOLDER")',
             'RouteJobPacks(ThisWorkbook.Worksheets("Notes"), root & "\\Dump", root & "\\Jobs")'])
         self.assertEqual(re.findall(r"^    For i = 1 To (\d+)$", self.MODULE, re.M), ["1", "2", "1", "1"])
         spec = self.MODULE[self.MODULE.index("Private Sub PilotSpec_task_12()"):]
@@ -61,15 +61,15 @@ class Module(unittest.TestCase):
         self.assertIn('If StrComp(ws.Name, "ForgePilot", vbTextCompare) = 0 Then ours = ranBefore', safe)
         self.assertNotRegex(safe, r"(?i)\b(Delete|Clear|Remove)\b")   # the check itself changes nothing
 
-    def test_other_words_for_kronos(self):   # KRONOS's practice run (D81)
+    def test_other_words_for_athena(self):   # ATHENA's practice run (D81)
         words = {"entry": "TryOnPracticeData", "done_words": "Practice run done", "stopped_words": "It stopped",
-                 "paste_to": "into KRONOS", "head": ["' a KRONOS practice run"]}
+                 "paste_to": "into ATHENA", "head": ["' an ATHENA practice run"]}
         module = pilot_module(SPECS, words)
         self.assertEqual(lint(module, public_helpers(FORGELIB)), [])
         self.assertEqual(re.findall(r"^Public (?:Sub|Function) (\w+)", module, re.M), ["TryOnPracticeData"])
         self.assertIn('MsgBox "Practice run done: " & gLine & " lines on the sheet ForgePilot. Copy column A and '
-                      'paste it into KRONOS."', module)
-        self.assertIn("' a KRONOS practice run\nOption Explicit", module)
+                      'paste it into ATHENA."', module)
+        self.assertIn("' an ATHENA practice run\nOption Explicit", module)
         self.assertNotIn("{", module.replace("{LF}", "").replace("{CR}", "").replace("{TAB}", ""))
 
     def test_what_cannot_be_piloted_is_said_in_plain_words(self):   # D81

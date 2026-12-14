@@ -1,4 +1,4 @@
-"""compiler/kronos_fill.py (D156): Excel and Word copies of figures another program holds. Invented values only."""
+"""compiler/athena_fill.py (D156): Excel and Word copies of figures another program holds. Invented values only."""
 import io
 import sys
 import unittest
@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import kronos_fill
+import athena_fill
 from test_cv_reader import bf_cv_spec
 
 try:
@@ -35,7 +35,7 @@ def words(data):
 @unittest.skipUnless(openpyxl, "openpyxl is not installed")
 class Excel(unittest.TestCase):
     def make(self, *sheets):
-        data = kronos_fill.workbook({"sheets": list(sheets)})
+        data = athena_fill.workbook({"sheets": list(sheets)})
         return data, openpyxl.load_workbook(io.BytesIO(data))
 
     def test_text_is_never_a_formula(self):
@@ -70,13 +70,13 @@ class Excel(unittest.TestCase):
                      {"sheets": [dict(one, rows=[["1", "2"]])]}, {"sheets": [dict(one, rows=[["x" * 2001]])]},
                      {"sheets": [dict(one, rows=[[{"date": "soon"}]])]}, {"sheets": [dict(one, rows=[[["list"]]])]},
                      {"sheets": [dict(one, rows=[[float("nan")]])]}, {"sheets": [dict(one, rows=[["y"]] * 5001)]}):
-            with self.assertRaises(kronos_fill.FillError):
-                kronos_fill.workbook(spec)
+            with self.assertRaises(athena_fill.FillError):
+                athena_fill.workbook(spec)
 
 
 class Word(unittest.TestCase):
     def test_every_marker_is_filled_and_rows_repeat(self):
-        data = kronos_fill.document(bf_cv_spec())
+        data = athena_fill.document(bf_cv_spec())
         text = words(data)
         for part in parts(data).values():
             self.assertNotIn(b"{{", part)
@@ -86,14 +86,14 @@ class Word(unittest.TestCase):
     def test_values_are_text_not_markers_or_markup(self):
         spec = bf_cv_spec()
         spec["fields"]["Headline"] = "{{Name}} {{END Wpq}} <w:p> & \x01done"
-        text = words(kronos_fill.document(spec))
+        text = words(athena_fill.document(spec))
         self.assertIn("{ {Name}} { {END Wpq}} <w:p> & done", text)
 
     def test_parts_left_out(self):
         spec = bf_cv_spec()
-        self.assertNotIn("IBR certificates", words(kronos_fill.document(spec)))   # keeps says no
+        self.assertNotIn("IBR certificates", words(athena_fill.document(spec)))   # keeps says no
         spec["tables"]["skills"], spec["keeps"] = [], {}
-        text = words(kronos_fill.document(spec))
+        text = words(athena_fill.document(spec))
         self.assertNotIn("Skills", text)                                          # no rows to show
         self.assertIn("IBR certificates", text)
 
@@ -105,8 +105,8 @@ class Word(unittest.TestCase):
         empty = bf_cv_spec()
         empty["tables"]["personal"] = []
         for spec in (missing, short, empty, {"template": "../../CLAUDE.md"}, {"template": "bf-cv", "tables": {"x": []}}):
-            with self.assertRaises(kronos_fill.FillError):
-                kronos_fill.document(spec)
+            with self.assertRaises(athena_fill.FillError):
+                athena_fill.document(spec)
 
 
 if __name__ == "__main__":

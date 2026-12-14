@@ -1,5 +1,5 @@
 FAIL. The toolchain's messages:
-spec.vcl:2: warning: KRONOS Offline only: a DOCUMENT fills a Word file in KRONOS Offline; no macro is made (D115) [V389]
+spec.vcl:2: warning: ATHENA Offline only: a DOCUMENT fills a Word file in ATHENA Offline; no macro is made (D115) [V389]
 FAIL test   spec.vcl  (0/2 tests)
        line 26: RESULT=None ERROR_COUNT=0
          ASSERT: TABLE_CELL(3, 3, 2) = "Suction bottle" is false (left "DM-V-101 / 2 Nos", right "Suction bottle") [R051]

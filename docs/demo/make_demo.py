@@ -1,15 +1,15 @@
-"""The KRONOS demo (D88): an invented NCR register, and what KRONOS makes of it with the three demo recipes.
+"""The ATHENA demo (D88): an invented NCR register, and what ATHENA makes of it with the three demo recipes.
 
     python docs/demo/make_demo.py
 
 writes, next to this file:
-  NCR_Register_Demo.xlsx              the workbook a person gives KRONOS (invented data only: no real jobs, people or
+  NCR_Register_Demo.xlsx              the workbook a person gives ATHENA (invented data only: no real jobs, people or
                                       customers)
-  NCR_Register_Demo_after_<n>.xlsx    the changed copy each recipe gives, made by compiler/kronos_book.py, the code
-                                      KRONOS Offline's page runs
+  NCR_Register_Demo_after_<n>.xlsx    the changed copy each recipe gives, made by compiler/athena_book.py, the code
+                                      ATHENA Offline's page runs
   facts.json                          what each run did (the numbers the Word guide quotes)
 
-The Word guide, KRONOS_Demo_NCR_Register.docx, is made from facts.json by make_guide.js. tests/test_demo.py checks
+The Word guide, ATHENA_Demo_NCR_Register.docx, is made from facts.json by make_guide.js. tests/test_demo.py checks
 that every file here is what this script makes today.
 """
 import datetime as dt
@@ -85,8 +85,8 @@ def build():
     ws.row_dimensions[1].height = 22
     ws.freeze_panes = "A2"
     about = wb.create_sheet("About")
-    lines = ["KRONOS demo workbook", "",
-             "Everything in this workbook is invented for a demonstration of KGC KRONOS.",
+    lines = ["ATHENA demo workbook", "",
+             "Everything in this workbook is invented for a demonstration of ATHENA.",
              "No job, item, defect or date in it is real.",
              "The sheet NCR Register is a made-up non-conformance (NCR) register of 40 rows.",
              "Some Status cells were typed in a hurry, two NCRs were entered twice, and the rows are not in date order:",
@@ -96,7 +96,7 @@ def build():
     about["A1"].font = Font(bold=True, size=14)
     about.column_dimensions["A"].width = 100
     stamp = dt.datetime(2026, 11, 16, 12, 0, 0)
-    wb.properties.creator = "KGC KRONOS demo"
+    wb.properties.creator = "ATHENA demo"
     wb.properties.created = stamp
     wb.properties.modified = stamp
     out = io.BytesIO()
@@ -105,12 +105,12 @@ def build():
 
 
 def run(data):
-    """[(recipe file, the result KRONOS shows, the changed copy's bytes)] for the three recipes on the demo workbook."""
-    import kronos_book
+    """[(recipe file, the result ATHENA shows, the changed copy's bytes)] for the three recipes on the demo workbook."""
+    import athena_book
     found = []
     for name, args, _ in RECIPES:
         text = (HERE / name).read_text(encoding="utf-8")
-        result, copy = kronos_book.apply(text, data, WORKBOOK, args, TODAY)
+        result, copy = athena_book.apply(text, data, WORKBOOK, args, TODAY)
         if not result["ok"]:
             raise SystemExit(f"{name}: {result['message']}")
         found.append((name, result, copy))
@@ -143,10 +143,10 @@ def facts(data, results):
                                     if book[SHEET].cell(r, 1).fill.fill_type == "solid"]
         out["runs"].append(entry)
     # chained: Tidy first, then Summary on the tidy copy (what the guide suggests for real use)
-    import kronos_book
+    import athena_book
     tidy = results[1][2]
     text = (HERE / RECIPES[2][0]).read_text(encoding="utf-8")
-    result, copy = kronos_book.apply(text, tidy, WORKBOOK, RECIPES[2][1], TODAY)
+    result, copy = athena_book.apply(text, tidy, WORKBOOK, RECIPES[2][1], TODAY)
     book = openpyxl.load_workbook(io.BytesIO(copy))
     out["chained_summary"] = {"result": result["result"],
                               "summary": [["" if v is None else str(v) for v in row]

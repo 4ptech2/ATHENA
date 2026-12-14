@@ -75,7 +75,7 @@ longer Excel root could change a Too long status (D30).
 - **`vcl_codegen.py`:** emits `ForgeSafeName`, `ForgePathJoin`, `ForgeFolderExists`, `ForgeMakeFolder path, status` and `ForgeCopyFile src, dst, status`.
 - **`ForgeLib.bas`:** late-bound FSO wrappers, each with a local `On Error Resume Next` that is cleared and restored. They re-check the root prefix, use overwrite False and compare sizes after a copy. No Kill, DeleteFile or MoveFile.
 - **`vba_lint.py`:** bans DeleteFile, DeleteFolder, MoveFile, Kill and `CopyFile` outside ForgeLib.
-- **Fixture builder (`vcl_fixtures.vba_for_file`):** emits a sandbox builder that creates `Environ$("TEMP")\KGC_KRONOS_SANDBOX_<yyyymmdd_hhnnss>` and writes dummy `.pdf` text files with `Open ... For Output`. It never deletes anything, and a new timestamped folder means it never collides.
+- **Fixture builder (`vcl_fixtures.vba_for_file`):** emits a sandbox builder that creates `Environ$("TEMP")\KGC_ATHENA_SANDBOX_<yyyymmdd_hhnnss>` and writes dummy `.pdf` text files with `Open ... For Output`. It never deletes anything, and a new timestamped folder means it never collides.
 
 ### Phase 4: the MVP spec
 Two PRs (D32). **4a (done):** `specs/task_12.vcl`, with its fixtures and TESTs; 29 of 29 mutants

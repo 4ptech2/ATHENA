@@ -4,7 +4,7 @@
     python compiler/vclc.py bench CANDIDATES [--today D] [--json FILE]   score the candidate recipes
 
 The items are the held-out pairs in data/eval: never trained on, paraphrased or repaired (D59). A writer (Claude as the
-Orchestrator today or as Claude Code through KRONOS, our model from March 2027) sees an item's request and its
+Orchestrator today or as Claude Code through ATHENA, our model from March 2027) sees an item's request and its
 **contract**: the names and types the hidden TESTs call (a TASK's PROC, KIND, ARGS and RET; a BUILD's NAME and its
 modMain.RunHeadless SIG; a DOCUMENT's NAME, TEMPLATE and ARGS). Nothing else
 of the reference recipe.
@@ -13,7 +13,7 @@ A candidate is a file CANDIDATES/<id>.vcl (a recipe, or a whole AI reply with on
 levels; V needs a recipe, T needs V, and M and H each need T, independently (a right macro with weak TESTs is still
 right, and strong TESTs don't make a wrong macro right):
     V  valid: it checks with no errors (the validator, the grammar, the type checker)
-    T  tested: its own TESTs pass and it builds (as KRONOS proves it; a recipe only KRONOS Offline runs needs no VBA)
+    T  tested: its own TESTs pass and it builds (as ATHENA proves it; a recipe only ATHENA Offline runs needs no VBA)
     M  strong: its own TESTs catch at least 90% of the deliberate bugs (the snapshot mutation score, D59's "strong
        tests required"; a candidate can't explain equivalent mutants, so the plain share counts)
     H  right: its procedure passes the hidden reference TESTs, with its own FIXTURE and TEST lines replaced by the
@@ -29,7 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from kronos_engine import normalize, prove, read_reply  # noqa: E402
+from athena_engine import normalize, prove, read_reply  # noqa: E402
 from vcl_corpus import DATA, FLOOR, items  # noqa: E402
 from vcl_interp import VclError, run_tests  # noqa: E402
 from vcl_mutate import mutate_report  # noqa: E402

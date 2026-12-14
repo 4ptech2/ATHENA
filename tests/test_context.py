@@ -8,12 +8,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 import gen_context  # noqa: E402
 
-CONTEXT = (ROOT / "docs" / "kgc-kronos-context.md").read_text(encoding="utf-8")
+CONTEXT = (ROOT / "docs" / "kgc-athena-context.md").read_text(encoding="utf-8")
 
 
 class ContextFile(unittest.TestCase):
     def test_it_is_up_to_date(self):
-        self.assertTrue(CONTEXT == gen_context.build(), "docs/kgc-kronos-context.md is out of date: run "
+        self.assertTrue(CONTEXT == gen_context.build(), "docs/kgc-athena-context.md is out of date: run "
                                                          "python compiler/gen_context.py and commit it")
 
     def test_it_stays_under_bosss_cap(self):

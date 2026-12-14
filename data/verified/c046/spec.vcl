@@ -30,4 +30,4 @@ FIXTURE  jobs_01.xlsx folder=Held files=status.txt:"Locked text" locked=status.t
 TEST     fixture=jobs_01.xlsx call=ReadJobStatusFile(Jobs, Ready) runs=2 assert=RESULT = 1 AND ERROR_COUNT = 0 AND VALUE(Jobs!B1) = "Weld review passed" AND COUNTA(Jobs![Job ID]) = PRE_COUNTA(Jobs![Job ID]) AND FILE_COUNT("Ready") = PRE_FILE_COUNT("Ready")
 TEST     fixture=jobs_01.xlsx call=ReadJobStatusFile(Jobs, Bare) assert=RESULT = 0 AND ERROR_COUNT = 0 AND VALUE(Jobs!B1) = "Missing" AND FILE_COUNT("Bare") = PRE_FILE_COUNT("Bare")
 TEST     fixture=jobs_01.xlsx call=ReadJobStatusFile(Jobs, Held) assert=RESULT = 0 AND ERROR_COUNT = 0 AND VALUE(Jobs!B1) = "Locked"
-TEST     fixture=jobs_01.xlsx call=ReadJobStatusFile(Jobs, "C:\KRONOS_NO_SUCH_FOLDER") assert=RESULT = -1 AND ERROR_COUNT = 1 AND VALUE(Jobs!B1) = "Info"
+TEST     fixture=jobs_01.xlsx call=ReadJobStatusFile(Jobs, "C:\ATHENA_NO_SUCH_FOLDER") assert=RESULT = -1 AND ERROR_COUNT = 1 AND VALUE(Jobs!B1) = "Info"

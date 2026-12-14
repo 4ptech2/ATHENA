@@ -120,7 +120,7 @@ def kind_code(typed):
 
 
 def choice(info, doc, kind, selected, name):
-    """(kind, file name, pages) for one document to write; `doc` is KRONOS's proposal, or None for an added row."""
+    """(kind, file name, pages) for one document to write; `doc` is ATHENA's proposal, or None for an added row."""
     kind = kind_code(kind) if kind else doc["kind"]
     default = KINDS[kind][2]
     if doc and kind == doc["kind"] == "certificate" and doc.get("subtype") not in (None, "other"):
@@ -131,7 +131,7 @@ def choice(info, doc, kind, selected, name):
 
 def validated(info, rows, accept_high):
     """Compare original proposals to the sidecar before trusting the four editable columns. A row whose Pages cell
-    is empty is a document Boss added (to split one of KRONOS's proposals): it needs Your kind and Your pages."""
+    is empty is a document Boss added (to split one of ATHENA's proposals): it needs Your kind and Your pages."""
     limit = info["pageCount"]
     originals = {tuple(d["pages"]): d for d in info["documents"]}
     found, used, result, errors = set(), set(info["dropped"]), [], {}
@@ -311,7 +311,7 @@ def finish_pending(root, forbidden, ledger, log, index):
     before = project(done)
     after = project({**done, pending["key"]: pending["record"]})
     if index.exists() and read_json(index) not in (before, after):
-        raise Refusal("The document index changed outside KRONOS.")
+        raise Refusal("The document index changed outside ATHENA.")
     for item in pending["staged"]:
         temp = inside(root, item["temp"], forbidden)
         final = inside(root, item["final"], forbidden)
@@ -339,7 +339,7 @@ def file_source(root, forbidden, info, raw, choices, folder, left, numbered, led
             requested.parent.mkdir(parents=True, exist_ok=True)
             final = available(requested, reserved, numbered[requested] > 1)
             check_name(final.name)
-            with tempfile.NamedTemporaryFile(dir=final.parent, prefix=".kronos-", delete=False) as file:
+            with tempfile.NamedTemporaryFile(dir=final.parent, prefix=".athena-", delete=False) as file:
                 temp = Path(file.name)
             temps.append(temp)
             suffix = Path(info["path"]).suffix.lower()
@@ -451,7 +451,7 @@ def _apply(workbook, output, accept_high, left_path):
             if "pending" in ledger:
                 finish_pending(root, forbidden, ledger, log, index)
             if index.exists() and (not log.exists() or read_json(index) != project(ledger["done"])):
-                raise Refusal("The document index is not the index recorded by KRONOS.")
+                raise Refusal("The document index is not the index recorded by ATHENA.")
             if ledger["done"] and not index.exists():
                 raise Refusal("The document index is missing.")
             for source_key, info, folder, choices in ready:
@@ -464,7 +464,7 @@ def _apply(workbook, output, accept_high, left_path):
                         if ledger["done"][key]["sha256"] != info["sha256"]:
                             raise Refusal("A different version of this source was already filed.")
                         if ledger["done"][key].get("review") != review_mark(choices):
-                            raise Refusal("Already filed with other choices. KRONOS leaves filed files as they are.")
+                            raise Refusal("Already filed with other choices. ATHENA leaves filed files as they are.")
                         counts["already"] += 1
                         continue
                     if any(r["folder"].casefold() == folder.casefold() and r["worker"] != info["worker"]

@@ -15,13 +15,13 @@ Orchestrator prompt, so Boss pastes it once.
 | 3a | `FIXTURE <file> template=<name>`: a practice workbook from a template, with formulas and their saved values, merged cells and number formats | everywhere |
 | 3b | merged cells: writing inside a merged range, `MERGE`, the `MERGED` assertion | everywhere |
 | 3c | `ROUND`, `ROUNDUP`, `MIN`, `MAX` as value functions; `TEXT` stays refused in SET_FORMULA | everywhere |
-| 3d | two workbooks: `TEST ... read=<file>`, a read-only Workbook argument whose formulas give their saved values | KRONOS Offline only |
+| 3d | two workbooks: `TEST ... read=<file>`, a read-only Workbook argument whose formulas give their saved values | ATHENA Offline only |
 | 3e | `AI_TEXT("...")`: text the AI wrote, listed for a person to check | everywhere |
-| 3f | `DOCUMENT`, the Word kind: fields, repeated rows, columns and sections, optional sections | KRONOS Offline only |
+| 3f | `DOCUMENT`, the Word kind: fields, repeated rows, columns and sections, optional sections | ATHENA Offline only |
 | 3g | the switch: spec.md and the prompt teach 0.7 | |
 
 "Everywhere" means the interpreter, the compiler and ForgeLib (so the macro runs in Excel), and the VBA simulator.
-"KRONOS Offline only" means the interpreter proves it and the compiler refuses it with a clear message (D105: macros
+"ATHENA Offline only" means the interpreter proves it and the compiler refuses it with a clear message (D105: macros
 open no second workbook until March 2027, and VBA can't be proven to drive Word).
 
 ## 3a. Template FIXTUREs
@@ -36,9 +36,9 @@ FIXTURE  wps_01.xlsx template=wps_form
   (a `folder=` line may be added, as today).
 - What the practice workbook holds: each cell's value; each formula's text and its saved value; number formats; solid
   fills; merged ranges. Fonts, borders, widths, pictures, print areas and comments are not part of the model (they don't
-  change what a recipe reads or writes; KRONOS Offline keeps them, plan Phase 4a).
+  change what a recipe reads or writes; ATHENA Offline keeps them, plan Phase 4a).
 - The reader is the standard library (`compiler/vcl_template.py`: `zipfile` and `xml.etree`), so the toolchain and
-  KRONOS Offline's page need nothing new. It refuses, with a message, what it doesn't read: shared formulas, array
+  ATHENA Offline's page need nothing new. It refuses, with a message, what it doesn't read: shared formulas, array
   formulas, a link to another workbook, a cell holding an error value. A date is a number with a date format, read as a
   date.
 - A formula cell is a `Formula` in the model, as SET_FORMULA's are, now with its saved value. Reading it in a TASK stops
@@ -82,7 +82,7 @@ allows PI), and no job computes a weight in a recipe. Numbers only, guarded like
 number from -15 to 15 written in place. `TEXT` stays off the SET_FORMULA allowlist: the WPS's `TEXT(R33,"0.00")`
 formulas are already in the template, and a recipe that needs a range as text builds it with `&` and `ROUND`.
 
-## 3d. Two workbooks (KRONOS Offline only)
+## 3d. Two workbooks (ATHENA Offline only)
 
 ```text
 ARGS     old As Workbook, ws As Worksheet, thk As Double
@@ -97,9 +97,9 @@ TEST     fixture=wps_new_01.xlsx read=wps_old_01.xlsx call=MakeWps(wps_old_01.xl
 - The read workbook is read-only: no MODIFIES line may name its argument, and the automatic check proves it unchanged.
   Writes already go only through `$sheet` arguments (rule 20), so nothing in it can be written.
 - Because nothing in the read workbook changes, reading one of its formula cells gives the **saved value** (Excel's
-  last calculation), the one exception to R009. KRONOS Offline will refuse a formula with no saved value (plan 4c).
-- The validator marks a spec with a `read=` TEST "KRONOS Offline only" (a warning, once); the compiler refuses it
-  with that message, so `vclc build` and KRONOS.exe never make a .bas that would need a second workbook open.
+  last calculation), the one exception to R009. ATHENA Offline will refuse a formula with no saved value (plan 4c).
+- The validator marks a spec with a `read=` TEST "ATHENA Offline only" (a warning, once); the compiler refuses it
+  with that message, so `vclc build` and ATHENA.exe never make a .bas that would need a second workbook open.
 
 ## 3e. AI_TEXT
 
@@ -109,10 +109,10 @@ OP       SET_VALUE(CELL($ws, 81, 2), AI_TEXT("Clean the joint before each run.")
 
 - `AI_TEXT("<text>")` is a text value: its quoted text, nothing more, in the interpreter and in VBA.
 - It marks text the AI wrote (an assumption, a remark, a query) that no TEST can prove right. `vclc check` lists every
-  AI_TEXT of a spec as a note, and KRONOS shows them in Review and Save as "written by the AI, not proven: check it"
+  AI_TEXT of a spec as a note, and ATHENA shows them in Review and Save as "written by the AI, not proven: check it"
   (plan 4d). The argument is a quoted string written in place, never an expression.
 
-## 3f. DOCUMENT, the Word kind (KRONOS Offline only)
+## 3f. DOCUMENT, the Word kind (ATHENA Offline only)
 
 A third spec kind beside TASK and BUILD. It fills a Word template marked up as `data/templates/README.md` says.
 
@@ -135,7 +135,7 @@ TEST     fixture=est_01.xlsx call=FillEstimateSheet(est_01.xlsx, "EST-9001") ass
 
 - **Keys, in order:** GOAL, NAME, TEMPLATE, ARGS (opt), FIELD (one per field), REPEAT (opt), KEEP (opt), FIXTURE (opt),
   TEST (one or more). No OP, PRE, MODIFIES or ERR: a DOCUMENT changes no workbook.
-- **TEMPLATE** names a `.docx` in `data/templates/` (in KRONOS Offline, the uploaded template). The validator reads it
+- **TEMPLATE** names a `.docx` in `data/templates/` (in ATHENA Offline, the uploaded template). The validator reads it
   and checks the spec against it: every `{{Name}}` in the template is bound by exactly one FIELD or by a REPEAT that
   holds it, every name the spec binds is in the template, and every table number exists.
 - **FIELD `<Name>` = `<expr>`**: the text that replaces `{{Name}}` wherever it stands outside a repeated part (body,
@@ -167,7 +167,7 @@ TEST     fixture=est_01.xlsx call=FillEstimateSheet(est_01.xlsx, "EST-9001") ass
   `SECTION_COUNT(<section>)`, `TEXT_HAS("<text>")` (1 when the document's text holds it), and `LEFT_OVER` (the `{{`
   left in the document: always checked to be 0, so a TEST also proves every field was filled). Each TEST also proves
   every workbook unchanged.
-- **The compiler refuses DOCUMENT** with "a DOCUMENT is filled by KRONOS Offline, not by a macro" (no VBA).
+- **The compiler refuses DOCUMENT** with "a DOCUMENT is filled by ATHENA Offline, not by a macro" (no VBA).
 - **Built (D115):** `compiler/vcl_docx.py` fills, `compiler/vcl_document.py` checks, `vcl_interp.run_document_tests`
   runs the TESTs; a FIELD is written `FIELD    <Name> = <expr>`; the order of filling is sections (with their
   matched repeats), then rows and columns, then KEEP; `vclc mutate` mutates a DOCUMENT's FIELD, REPEAT and KEEP

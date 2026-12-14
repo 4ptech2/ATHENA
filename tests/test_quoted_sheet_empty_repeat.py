@@ -3,7 +3,7 @@
 1. A TEST call may pass a sheet whose name has spaces or symbols, in quotes as an assertion names it: 'Enq Summary'
    (a look-alike KGC template keeps the real sheet names). Only for a Worksheet argument.
 2. A DOCUMENT's REPEAT may have no rows, from=[]: the repeated row, column or section is removed. A REPEAT section
-   from=[] needs no field bindings; a row or a column still names its fields, so KRONOS knows which row it removes.
+   from=[] needs no field bindings; a row or a column still names its fields, so ATHENA knows which row it removes.
 """
 import datetime as dt
 import sys
@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "vcl"))
 
-import kronos_book  # noqa: E402
-import kronos_engine  # noqa: E402
+import athena_book  # noqa: E402
+import athena_engine  # noqa: E402
 from parser import parse_spec, split_top  # noqa: E402
 from validator import validate_text  # noqa: E402
 from vba_check import check_text  # noqa: E402
@@ -74,9 +74,9 @@ class QuotedSheet(unittest.TestCase):
         sim = check_text(QUOTED, "quoted_sheet", TODAY)
         self.assertEqual((sim.tests, sim.differences), (3, []))
 
-    def test_kronos_offers_the_sheet_by_its_name(self):
-        self.assertEqual(kronos_book.arguments(QUOTED)[0]["default"], "Enq Summary")
-        self.assertEqual(kronos_engine.sheet_hints(QUOTED), {"ws": "Enq Summary"})
+    def test_athena_offers_the_sheet_by_its_name(self):
+        self.assertEqual(athena_book.arguments(QUOTED)[0]["default"], "Enq Summary")
+        self.assertEqual(athena_engine.sheet_hints(QUOTED), {"ws": "Enq Summary"})
 
     def test_a_template_recipe_has_no_practice_run_yet(self):
         with self.assertRaises(ValueError) as caught:

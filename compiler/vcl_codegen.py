@@ -29,11 +29,11 @@ KIND_OF = {"Long": "num", "Double": "num", "String": "text", "Boolean": "bool", 
 OBJECT_KINDS = {"obj", "dict", "coll"}
 
 
-OFFLINE_ONLY = ("KRONOS Offline only: this recipe reads a second workbook (a TEST with read=), and a macro may not open "
+OFFLINE_ONLY = ("ATHENA Offline only: this recipe reads a second workbook (a TEST with read=), and a macro may not open "
                 "a second workbook until March 2027 (D36, D114), so no VBA is made for it")
 
 
-DOCUMENT_ONLY = "a DOCUMENT is filled by KRONOS Offline, not by a macro: no VBA is made for it (D115)"
+DOCUMENT_ONLY = "a DOCUMENT is filled by ATHENA Offline, not by a macro: no VBA is made for it (D115)"
 
 
 class CompileError(Exception):
@@ -730,8 +730,8 @@ def assemble(procedures, title="VBA Forge module"):
     return "\n".join(head) + FORGELIB.read_text(encoding="utf-8") + "\n" + "\n".join(procedures)
 
 
-# KGC KRONOS's starter macro (item 5, D68, D72). A TASK compiles to a procedure that takes its
-# sheets, which Alt+F8 can't start, so KRONOS asks the person for the real sheet name (or value)
+# ATHENA's starter macro (item 5, D68, D72). A TASK compiles to a procedure that takes its
+# sheets, which Alt+F8 can't start, so ATHENA asks the person for the real sheet name (or value)
 # behind each argument, and the starter passes them and shows the result and ForgeLog.
 STARTER_TYPES = ("Worksheet", "Workbook", "String", "Long", "Double", "Boolean")   # a Workbook is ThisWorkbook (D89)
 STARTER_MAX_TEXT = 255
@@ -808,7 +808,7 @@ def starter_sub(text, values):
     call = ", ".join(starter_value(n, t, values.get(n, "")) for n, t in args)
     sheets = ", ".join(values[n] for n, t in args if t == "Worksheet")
     pad = " " * 6
-    out = [f"'@KRONOS starter for {proc}: Alt+F8 runs {name}", f"Public Sub {name}()"]
+    out = [f"'@ATHENA starter for {proc}: Alt+F8 runs {name}", f"Public Sub {name}()"]
     if kind == "Function":
         out += [f"{pad}    Dim forgeResult As {DIM_TYPE[ret] if ret else 'Variant'}",
                 f"{pad}    On Error GoTo ErrHandler", f"{pad}    ForgeClearLog",

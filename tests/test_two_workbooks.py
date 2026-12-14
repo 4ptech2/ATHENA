@@ -1,7 +1,7 @@
 """VCL 0.7 part 3d (D114): two workbooks, `TEST fixture=<file> read=<other file> ...`.
 
 The read workbook is a second FIXTURE file, passed to a Workbook argument; nothing can change it, so its formula
-cells give the values Excel saved. Such a recipe is KRONOS Offline only: the validator says so, the compiler refuses
+cells give the values Excel saved. Such a recipe is ATHENA Offline only: the validator says so, the compiler refuses
 it, and the VBA simulator skips it (no macro may open a second workbook until March 2027, D36).
 """
 import datetime as dt
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
 sys.path.insert(0, str(ROOT / "vcl"))
 
-from kronos_engine import prove  # noqa: E402
+from athena_engine import prove  # noqa: E402
 from validator import validate_text  # noqa: E402
 from vba_check import check_text  # noqa: E402
 from vcl_codegen import OFFLINE_ONLY, CompileError, compile_text  # noqa: E402
@@ -37,18 +37,18 @@ class TwoWorkbooks(unittest.TestCase):
         self.assertTrue(all(r.passed for r in results), [r.failed for r in results])
         self.assertEqual(results[0].result, 3)   # the old WPS's T column: three formulas whose saved value is OK
 
-    def test_it_is_kronos_offline_only(self):
+    def test_it_is_athena_offline_only(self):
         warnings = problems(PRACTICE, "warning")
-        self.assertEqual(len([w for w in warnings if w.startswith("KRONOS Offline only")]), 1)
+        self.assertEqual(len([w for w in warnings if w.startswith("ATHENA Offline only")]), 1)
         with self.assertRaises(CompileError) as caught:
             compile_text(PRACTICE, "wps_from_wps")
         self.assertEqual(str(caught.exception), OFFLINE_ONLY)
         outcome = check_text(PRACTICE, "wps_from_wps", TODAY)
         self.assertFalse(outcome.proven)
-        self.assertIn("KRONOS Offline only", outcome.skipped)
+        self.assertIn("ATHENA Offline only", outcome.skipped)
         proof = prove(PRACTICE, TODAY)
         self.assertFalse(proof.ok)
-        self.assertIn("KRONOS Offline only", " ".join(f.message for f in proof.findings))
+        self.assertIn("ATHENA Offline only", " ".join(f.message for f in proof.findings))
 
     def test_a_formula_with_no_saved_value_in_the_read_workbook_stops_the_run(self):
         sh = Sheet("WPS")

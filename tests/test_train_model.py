@@ -262,7 +262,7 @@ class Export(unittest.TestCase):
         self.llama = d / "llama.cpp"
         (self.llama / "build" / "bin").mkdir(parents=True)
         (self.llama / "convert_hf_to_gguf.py").write_text("")
-        self.cfg = em.Export(base=str(self.base), adapter=str(self.run_dir / "adapter"), out=str(d / "models" / "kronos-v1"),
+        self.cfg = em.Export(base=str(self.base), adapter=str(self.run_dir / "adapter"), out=str(d / "models" / "athena-v1"),
                              llama_cpp=str(self.llama), base_name="Some-Coder-7B", base_version="1.0",
                              licence="Apache-2.0")
         self.cfg.quantize_bin.write_text("")
@@ -302,7 +302,7 @@ class Export(unittest.TestCase):
         for step in plan[1:]:
             self.assertTrue(all(isinstance(a, str) for a in step["argv"]))
         self.assertEqual(plan[2]["argv"][-1], "Q4_K_M")
-        self.assertEqual(self.cfg.gguf.name, "kronos-v1-Q4_K_M.gguf")
+        self.assertEqual(self.cfg.gguf.name, "athena-v1-Q4_K_M.gguf")
 
     def test_every_base_file_is_hashed_but_not_the_cache(self):
         files = em.base_files(self.base)
@@ -338,11 +338,11 @@ class Export(unittest.TestCase):
         self.assertEqual(calls[1], "convert_hf_to_gguf.py")
         self.assertTrue(calls[2].startswith("llama-quantize"))
         out = Path(self.cfg.out)
-        self.assertTrue((out / "kronos-v1-Q4_K_M.gguf").is_file())
+        self.assertTrue((out / "athena-v1-Q4_K_M.gguf").is_file())
         self.assertEqual((out / "vcl.gbnf").read_bytes(), (ROOT / "train" / "vcl.gbnf").read_bytes())
         self.assertFalse((out / "work").exists(), "the 16-bit copies are removed")
         written = json.loads((out / "model.json").read_text(encoding="utf-8"))
-        self.assertEqual(written["file"]["sha256"], qt.sha256_file(out / "kronos-v1-Q4_K_M.gguf"))
+        self.assertEqual(written["file"]["sha256"], qt.sha256_file(out / "athena-v1-Q4_K_M.gguf"))
         self.assertEqual(written["grammar_sha256"], qt.sha256_file(out / "vcl.gbnf"))
         self.assertEqual(record["base_model"]["files_sha256"], em.base_files(self.base))
 

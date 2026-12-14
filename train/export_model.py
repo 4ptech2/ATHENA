@@ -1,7 +1,7 @@
 """Merge a tuned adapter into its base model and store the result in 4-bit for the offline runner (D128).
 
-    python train/export_model.py --base KRONOS\\models\\base\\<model> --adapter KRONOS\\train\\runs\\<run>\\adapter \\
-        --out KRONOS\\models\\<name> --llama-cpp KRONOS\\mirror\\llama.cpp --base-name <name> --base-version <v> \\
+    python train/export_model.py --base ATHENA\\models\\base\\<model> --adapter ATHENA\\train\\runs\\<run>\\adapter \\
+        --out ATHENA\\models\\<name> --llama-cpp ATHENA\\mirror\\llama.cpp --base-name <name> --base-version <v> \\
         --licence Apache-2.0
 
 CODE ONLY BEFORE MARCH 2027, never run: no model is downloaded, loaded or converted before the new PC arrives. Without
@@ -217,7 +217,7 @@ def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", required=True)
     ap.add_argument("--adapter", required=True, help="the run's adapter folder (the run.json is beside it)")
-    ap.add_argument("--out", required=True, help="the model's folder under KRONOS\\models, outside the repo")
+    ap.add_argument("--out", required=True, help="the model's folder under ATHENA\\models, outside the repo")
     ap.add_argument("--llama-cpp", required=True, help="a built llama.cpp folder")
     ap.add_argument("--base-name", required=True)
     ap.add_argument("--base-version", required=True)

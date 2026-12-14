@@ -1,4 +1,4 @@
-// KRONOS Offline's History (D145): the runs of this browser on this PC, newest first, kept in IndexedDB. Every read and
+// ATHENA Offline's History (D145): the runs of this browser on this PC, newest first, kept in IndexedDB. Every read and
 // write is in try/catch: where the browser keeps nothing (a private window, blocked site data) the list lasts until the
 // page is closed and says so. A run is a record of what was asked and which recipe was used, never a file: no workbook
 // and no Word file is stored. Plain JavaScript that Chrome 109 and Firefox 115 run.
@@ -88,12 +88,12 @@
 
   // text(run): the run record a person can download, as plain text
   function text(run) {
-    const lines = [`KRONOS Offline run, ${run.when}`, `What was done: ${run.kind}`, `Recipe: ${run.title}`]
+    const lines = [`ATHENA Offline run, ${run.when}`, `What was done: ${run.kind}`, `Recipe: ${run.title}`]
     if (run.files && run.files.length) lines.push(`Files used: ${run.files.join(', ')}`)
     if (run.request) lines.push('', 'The request:', run.request)
     if (run.recipe) lines.push('', 'The recipe:', run.recipe)
     return lines.join('\n') + '\n'
   }
 
-  window.kronosHistory = { all, add, clear: clearAll, text, mode: () => mode }
+  window.athenaHistory = { all, add, clear: clearAll, text, mode: () => mode }
 })()

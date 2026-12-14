@@ -153,11 +153,11 @@ def check_text(text, name="spec", today=None, module=None):
         out.skipped = "a BUILD before VCL 0.5 runs no TESTs (R044)"
         return out
     if spec["kind"] == "DOCUMENT":
-        out.skipped = "a DOCUMENT is filled by KRONOS Offline: there is no VBA (D115)"
+        out.skipped = "a DOCUMENT is filled by ATHENA Offline: there is no VBA (D115)"
         return out
     trees = [k["tree"] for k in spec["keys"] if k["key"] == "FIXTURE"]
     if any(k.get("read") for k in spec["keys"]):
-        out.skipped = "KRONOS Offline only: a TEST reads a second workbook, so there is no VBA (D114)"
+        out.skipped = "ATHENA Offline only: a TEST reads a second workbook, so there is no VBA (D114)"
         return out
     task, _, keys = entry_of(spec)
     proc = next(k["tree"] for k in task["keys"] if k["key"] == "PROC").children[0]
@@ -268,7 +268,7 @@ def _first_difference_list(want, got):
 def main(argv):
     import argparse
     import json
-    from kronos_snapshots import destination, sha, snapshot
+    from athena_snapshots import destination, sha, snapshot
 
     parser = argparse.ArgumentParser(prog="vclc sim")
     parser.add_argument("--drive")

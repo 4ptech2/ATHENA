@@ -139,7 +139,7 @@ def build_problems(text, name):
 
 def check_item(folder, mutation=False, classified=True):
     """The problems with one pair (an empty list when it is sound). classified=False skips the register and
-    family checks: a KRONOS candidate (D78) is classified when it is added to data/, not before."""
+    family checks: an ATHENA candidate (D78) is classified when it is added to data/, not before."""
     name = folder.name
     files = {p.name for p in folder.iterdir()}
     problems = [f"{name}: missing {f}" for f in sorted(FILES - files)]
@@ -185,8 +185,8 @@ def check_item(folder, mutation=False, classified=True):
     except VclError as err:
         return problems + [f"{name}: the TESTs can't run: {err}"]
     problems += [f"{name}: TEST on line {r.line} fails: {r.failed[0] if r.failed else r.result}" for r in results if not r.passed]
-    from kronos_engine import offline_only_spec   # here: kronos_engine imports this module
-    if not offline_only_spec(grammar_parse(spec_text)[0]):   # a recipe only KRONOS Offline runs has no VBA (D114, D115)
+    from athena_engine import offline_only_spec   # here: athena_engine imports this module
+    if not offline_only_spec(grammar_parse(spec_text)[0]):   # a recipe only ATHENA Offline runs has no VBA (D114, D115)
         problems += [f"{name}: {line}" for line in build_problems(spec_text, name + ".vcl")]
     spec = parse_spec(spec_text)
     ops, steps = ops_used(spec_text)
@@ -325,7 +325,7 @@ def add_item(item_id, request, spec_text, registers, family, kind_set="verified"
 
 
 def make_candidate(folder, request, spec_text, source):
-    """A KRONOS candidate (D78): the same gates as add_item, in a folder of the caller's choice (KRONOS's own
+    """An ATHENA candidate (D78): the same gates as add_item, in a folder of the caller's choice (ATHENA's own
     data folder, never data/), not yet classified. The folder is named by its run, which is its id. Returns
     the problems; nothing is kept when there are any."""
     folder = Path(folder)

@@ -1,7 +1,7 @@
-"""The KRONOS demo (D88, docs/demo/): an invented NCR register and three recipes.
+"""The ATHENA demo (D88, docs/demo/): an invented NCR register and three recipes.
 
 Every committed demo file must be what docs/demo/make_demo.py makes today: the workbook, the three changed copies
-(made by compiler/kronos_book.py, the code KRONOS Offline's page runs) and facts.json, from which the Word guide
+(made by compiler/athena_book.py, the code ATHENA Offline's page runs) and facts.json, from which the Word guide
 quotes its numbers. The recipes must be PROVEN and in canonical form.
 """
 import datetime as dt
@@ -21,7 +21,7 @@ try:
 except ImportError:   # CI installs requirements.txt
     openpyxl = None
 
-from kronos_engine import prove  # noqa: E402
+from athena_engine import prove  # noqa: E402
 from vcl_fmt import format_text  # noqa: E402
 
 RECIPES = ["recipe_1_highlight.vcl", "recipe_2_tidy.vcl", "recipe_3_summary.vcl"]
@@ -67,7 +67,7 @@ class Files(unittest.TestCase):
     def test_the_workbook_is_what_the_script_makes(self):
         self.assertEqual(state((DEMO / self.make.WORKBOOK).read_bytes()), state(self.data))
 
-    def test_each_changed_copy_is_what_kronos_gives_today(self):
+    def test_each_changed_copy_is_what_athena_gives_today(self):
         for (name, _, after), (_, result, copy) in zip(self.make.RECIPES, self.results):
             with self.subTest(recipe=name):
                 self.assertTrue(result["ok"], result["message"])
@@ -105,16 +105,16 @@ class AllThree(unittest.TestCase):
     """D89: all three demo recipes, one after another, on one copy of the demo workbook."""
 
     def test_one_copy_equals_running_them_one_after_another(self):
-        import kronos_book
+        import athena_book
         import make_demo
         data = (DEMO / make_demo.WORKBOOK).read_bytes()
         texts = [(DEMO / name).read_text(encoding="utf-8") for name, _, _ in make_demo.RECIPES]
         args = [a for _, a, _ in make_demo.RECIPES]
-        result, copy = kronos_book.apply_many(texts, data, make_demo.WORKBOOK, args, make_demo.TODAY)
+        result, copy = athena_book.apply_many(texts, data, make_demo.WORKBOOK, args, make_demo.TODAY)
         self.assertTrue(result["ok"], result["message"])
         one_by_one = data
         for text, a in zip(texts, args):
-            r, one_by_one = kronos_book.apply(text, one_by_one, make_demo.WORKBOOK, a, make_demo.TODAY)
+            r, one_by_one = athena_book.apply(text, one_by_one, make_demo.WORKBOOK, a, make_demo.TODAY)
             self.assertTrue(r["ok"], r["message"])
         self.assertEqual(state(copy), state(one_by_one))
         steps = result["steps"]
@@ -124,11 +124,11 @@ class AllThree(unittest.TestCase):
         self.assertEqual(next(sh for sh in steps[2]["sheets"] if sh["name"] == "NCR Summary")["status"], "new")
 
     def test_a_recipe_that_stops_gives_no_copy_and_is_named(self):
-        import kronos_book
+        import athena_book
         import make_demo
         data = (DEMO / make_demo.WORKBOOK).read_bytes()
         texts = [(DEMO / name).read_text(encoding="utf-8") for name, _, _ in make_demo.RECIPES]
-        result, copy = kronos_book.apply_many(texts[:2], data, make_demo.WORKBOOK, [{"ws": make_demo.SHEET}, {"ws": "About"}],
+        result, copy = athena_book.apply_many(texts[:2], data, make_demo.WORKBOOK, [{"ws": make_demo.SHEET}, {"ws": "About"}],
                                               make_demo.TODAY)
         self.assertIsNone(copy)
         self.assertTrue(result["message"].startswith("Recipe 2 (Write every NCR status in one clean form"))
@@ -136,7 +136,7 @@ class AllThree(unittest.TestCase):
 
 class Guide(unittest.TestCase):
     def test_the_guide_and_its_pictures_are_there(self):
-        self.assertTrue((DEMO / "KRONOS_Demo_NCR_Register.docx").read_bytes().startswith(b"PK"))
+        self.assertTrue((DEMO / "ATHENA_Demo_NCR_Register.docx").read_bytes().startswith(b"PK"))
         for name in ["workbook.png"] + [f"recipe{n}-{part}.png" for n in (1, 2, 3) for part in ("proven", "apply", "copy")]:
             self.assertTrue((DEMO / "shots" / name).read_bytes().startswith(b"\x89PNG"), name)
 

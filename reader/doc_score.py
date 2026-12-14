@@ -85,7 +85,7 @@ def _measure_source(info, rows, got):
             got["recorded"][0] += right_kind and right_pages
             got["recorded"][1] += 1
     for page, kind in truth.items():
-        # A page KRONOS dropped as blank cannot be claimed in the sheet today (validated() refuses it, as docs-apply
+        # A page ATHENA dropped as blank cannot be claimed in the sheet today (validated() refuses it, as docs-apply
         # does), so "blank" is a guess this never sees yet; kept so a later sheet that allows it is measured right.
         doc = predicted.get(page)
         guess = doc["kind"] if doc else "blank"
@@ -140,7 +140,7 @@ def _section(got):
             aim = f"target {target}%" + ((": met" if right * 100 >= target * total else ": not met") if total else "")
         shown = f"{right} of {total:<6} {_percent(right, total):>7}" if total else "none measured"
         lines.append(f"    {name:<14}{shown:<22}{aim}".rstrip())
-    lines.append("  Documents right (kind and pages), by how sure KRONOS was:")
+    lines.append("  Documents right (kind and pages), by how sure ATHENA was:")
     for band in BANDS:
         counts = (got or {}).get("bands", {}).get(band, {})
         reviewed, right = counts.get("reviewed", 0), counts.get("right", 0)
@@ -171,8 +171,8 @@ def report(got):
     held, tune = got["halves"].get("held"), got["halves"].get("tune")
     lines = ["DS-5: how right the document split was, against your reviewed sheet (counts only).", "",
              f"HELD-OUT HALF (the result): {_files(got, 'held')}", *_section(held), "",
-             f"TUNE HALF (KRONOS may be tuned on this half only): {_files(got, 'tune')}", *_section(tune),
-             "  Wrong pages, KRONOS's kind -> your kind:", *_ranked((tune or {}).get("wrong", {})),
+             f"TUNE HALF (ATHENA may be tuned on this half only): {_files(got, 'tune')}", *_section(tune),
+             "  Wrong pages, ATHENA's kind -> your kind:", *_ranked((tune or {}).get("wrong", {})),
              "  Reasons on the wrong pages:", *_ranked((tune or {}).get("reasons", {})), ""]
     refused = sum(got["refused"].values())
     if refused:

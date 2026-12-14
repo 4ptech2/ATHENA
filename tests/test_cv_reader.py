@@ -690,7 +690,7 @@ class CommandLine(unittest.TestCase):
             out = folder / "out"
             self.assertEqual(self.run_main("read", "--manifest", folder / "cvs.json", "--out", out), 0)
             drafts = json.loads((out / "drafts.json").read_text(encoding="utf-8"))
-            self.assertEqual(drafts["w1"]["extraction"]["engine"], "KRONOS CV reader")
+            self.assertEqual(drafts["w1"]["extraction"]["engine"], "ATHENA CV reader")
             kept = "".join(p.read_text(encoding="utf-8") for p in (out / "text").iterdir())
             self.assertNotIn("2345 6789 0123", kept)
             key = {"w1": {"name": "Tester Sample Kumar", "dateOfBirth": "1991-03-06", "mobile": "9000012345",
@@ -704,7 +704,7 @@ class CommandLine(unittest.TestCase):
         """A draft of CV, and the BF CV a checker saved from it: birth date fixed, a job added, nationality kept."""
         result = cv_fields.extract(pages(CV))
         draft = {"bfCv": result["bfCv"], "mobile": result["mobile"],
-                 "extraction": {"fields": result["fields"], "engine": "KRONOS CV reader"}}
+                 "extraction": {"fields": result["fields"], "engine": "ATHENA CV reader"}}
         saved = json.loads(json.dumps(result["bfCv"]))
         saved["personal"]["dateOfBirth"] = "1991-03-06"
         saved["personal"]["nationality"] = "Indian"
@@ -729,13 +729,21 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(cv_read.group_of("ids.Passport.last4"), "ID proof")
         self.assertNotIn(None, (cv_read.value_at(record["saved"], p) for p in cv_read.field_paths(record["saved"])))
 
-    def test_a_field_kronos_checked_is_no_known_answer(self):
-        """D158: nobody looked at a field KRONOS checked, so a checked CV saved with it is not an answer to score."""
+    def test_a_field_athena_checked_is_no_known_answer(self):
+        """D158: nobody looked at a field ATHENA checked, so a checked CV saved with it is not an answer to score."""
         draft, record = self.checked_case()
         paths = {r[1] for r in cv_read.checked_rows({"w1": draft}, {"w1": record})}
         self.assertIn("personal.dateOfBirth", paths)
-        by_kronos = {**record, "kronosChecked": ["personal.dateOfBirth"]}
-        paths = {r[1] for r in cv_read.checked_rows({"w1": draft}, {"w1": by_kronos})}
+        by_athena = {**record, "athenaChecked": ["personal.dateOfBirth"]}
+        paths = {r[1] for r in cv_read.checked_rows({"w1": draft}, {"w1": by_athena})}
+        self.assertNotIn("personal.dateOfBirth", paths)
+        self.assertIn("mobile", paths)
+
+    def test_a_record_kept_before_the_rename_still_leaves_athena_s_checks_out(self):
+        """D179: a record kept while ATHENA was called KRONOS lists its own checks as kronosChecked; still no answers."""
+        draft, record = self.checked_case()
+        old = {**record, "kronosChecked": ["personal.dateOfBirth"]}
+        paths = {r[1] for r in cv_read.checked_rows({"w1": draft}, {"w1": old})}
         self.assertNotIn("personal.dateOfBirth", paths)
         self.assertIn("mobile", paths)
 
@@ -985,8 +993,8 @@ class Measuring(unittest.TestCase):
             self.assertTrue(all(extraction["fields"][path] == "high" for path in extraction["proof"]))
 
 
-class KronosChecks(unittest.TestCase):
-    """D158: the fields KRONOS may mark as checked by itself, and the gate that says which kinds qualify."""
+class AthenaChecks(unittest.TestCase):
+    """D158: the fields ATHENA may mark as checked by itself, and the gate that says which kinds qualify."""
 
     @staticmethod
     def draft_of(*documents):
@@ -996,35 +1004,35 @@ class KronosChecks(unittest.TestCase):
 
     def test_strong_proof_and_the_master_list_decide(self):
         both = self.draft_of(document(CV), document(ID_CARD, from_cv=False))
-        self.assertEqual(cv_checks.kronos_checks(both, None), {})   # nobody said what the master list holds
-        silent = cv_checks.kronos_checks(both, {})
+        self.assertEqual(cv_checks.athena_checks(both, None), {})   # nobody said what the master list holds
+        silent = cv_checks.athena_checks(both, {})
         self.assertEqual(silent, {
-            "personal.dateOfBirth": {"by": "KRONOS", "proof": cv_fields.AGREE, "master": "silent"},
-            "ids.Aadhaar.last4": {"by": "KRONOS", "proof": cv_fields.CHECK_DIGIT, "master": "silent"}})
-        agrees = cv_checks.kronos_checks(both, {"dateOfBirth": "1991-03-05", "aadhaarLast4": "XXXX XXXX 0124"})
+            "personal.dateOfBirth": {"by": "ATHENA", "proof": cv_fields.AGREE, "master": "silent"},
+            "ids.Aadhaar.last4": {"by": "ATHENA", "proof": cv_fields.CHECK_DIGIT, "master": "silent"}})
+        agrees = cv_checks.athena_checks(both, {"dateOfBirth": "1991-03-05", "aadhaarLast4": "XXXX XXXX 0124"})
         self.assertEqual({p: c["master"] for p, c in agrees.items()},
                          {"personal.dateOfBirth": "agrees", "ids.Aadhaar.last4": "agrees"})
         # the master list says otherwise: that kind is left to a person, the other is still checked
-        self.assertEqual(list(cv_checks.kronos_checks(both, {"dateOfBirth": "1991-03-06"})), ["ids.Aadhaar.last4"])
-        self.assertEqual(list(cv_checks.kronos_checks(both, {"aadhaarLast4": "0123"})), ["personal.dateOfBirth"])
-        self.assertEqual(cv_checks.kronos_checks(both, {"dateOfBirth": "05/03/1991", "aadhaarLast4": "9999"}), {})
+        self.assertEqual(list(cv_checks.athena_checks(both, {"dateOfBirth": "1991-03-06"})), ["ids.Aadhaar.last4"])
+        self.assertEqual(list(cv_checks.athena_checks(both, {"aadhaarLast4": "0123"})), ["personal.dateOfBirth"])
+        self.assertEqual(cv_checks.athena_checks(both, {"dateOfBirth": "05/03/1991", "aadhaarLast4": "9999"}), {})
         self.assertNotIn("1991", json.dumps(silent) + json.dumps(agrees))   # a path and a proof, never a value
         self.assertNotIn("0124", json.dumps(silent) + json.dumps(agrees))
 
     def test_a_label_alone_a_name_and_a_kind_not_cleared_are_never_checked(self):
-        self.assertEqual(cv_checks.kronos_checks(self.draft_of(document(CV)), {}), {})   # the CV alone proves nothing
+        self.assertEqual(cv_checks.athena_checks(self.draft_of(document(CV)), {}), {})   # the CV alone proves nothing
         both = self.draft_of(document(CV), document(ID_CARD, from_cv=False))
         self.assertEqual(both["extraction"]["fields"]["personal.firstName"], "high")
         self.assertIn("personal.firstName", both["extraction"]["proof"])   # two documents agree on the name ...
-        self.assertNotIn("personal.firstName", cv_checks.kronos_checks(both, {}))   # ... but names are not cleared
+        self.assertNotIn("personal.firstName", cv_checks.athena_checks(both, {}))   # ... but names are not cleared
         passport = self.draft_of(document(CV), document(PASSPORT, from_cv=False))
-        checked = cv_checks.kronos_checks(passport, {})
+        checked = cv_checks.athena_checks(passport, {})
         self.assertEqual(checked["personal.dateOfBirth"]["proof"], cv_fields.PASSPORT_LINES)
         self.assertNotIn("ids.Passport.last4", checked)   # too few answers measured: not cleared (D158)
         weak = json.loads(json.dumps(both))
         weak["extraction"]["fields"]["personal.dateOfBirth"] = "low"   # a proof on a field no longer sure counts for nothing
-        self.assertNotIn("personal.dateOfBirth", cv_checks.kronos_checks(weak, {}))
-        self.assertEqual(cv_checks.kronos_checks({"bfCv": None, "extraction": {}}, {}), {})
+        self.assertNotIn("personal.dateOfBirth", cv_checks.athena_checks(weak, {}))
+        self.assertEqual(cv_checks.athena_checks({"bfCv": None, "extraction": {}}, {}), {})
         self.assertTrue(set(cv_checks.AUTO_KINDS) <= set(cv_checks.PATHS))
 
     def test_split_labels_and_unlisted_workers(self):
@@ -1054,7 +1062,7 @@ class KronosChecks(unittest.TestCase):
                 draft["extraction"]["proof"][path] = label
                 counts = cv_read.gate_counts({"w": draft}, {"w": {"dateOfBirth": "1991-03-05"}}, {})
                 self.assertEqual(counts["dateOfBirth"]["held"], (0, 0))
-                self.assertNotIn(path, cv_checks.kronos_checks(draft, {}))
+                self.assertNotIn(path, cv_checks.athena_checks(draft, {}))
 
     def test_master_id_formats(self):
         for value in ("0124", "XXXX XXXX 0124", "xxxx-xxxx-0124", "****0124"):
@@ -1087,8 +1095,8 @@ class KronosChecks(unittest.TestCase):
 
         code, shown = run(drafts, key, halves)
         self.assertEqual(code, 0, shown)
-        self.assertIn("dateOfBirth: tune 3 sure, 0 wrong; held 3 sure, 0 wrong: QUALIFIES (checked by KRONOS today)", shown)
-        self.assertIn("aadhaarLast4: tune 3 sure, 0 wrong; held 3 sure, 0 wrong: QUALIFIES (checked by KRONOS today)", shown)
+        self.assertIn("dateOfBirth: tune 3 sure, 0 wrong; held 3 sure, 0 wrong: QUALIFIES (checked by ATHENA today)", shown)
+        self.assertIn("aadhaarLast4: tune 3 sure, 0 wrong; held 3 sure, 0 wrong: QUALIFIES (checked by ATHENA today)", shown)
         self.assertIn("mobile: tune 0 sure, 0 wrong; held 0 sure, 0 wrong: no, too few", shown)   # sure on a label alone
         self.assertIn("passportLast4: tune 0 sure, 0 wrong; held 0 sure, 0 wrong: no, too few", shown)
         self.assertIn("All of them still qualify.", shown)
@@ -1152,7 +1160,7 @@ class Service(unittest.TestCase):
         status, answer, _ = self.call("GET", "/health")
         self.assertEqual(status, 200)
         self.assertEqual((answer["ok"], answer["api"], answer["engine"], answer["fill"]),
-                         (True, 3, "KRONOS CV reader", ["xlsx", "docx"]))
+                         (True, 4, "ATHENA CV reader", ["xlsx", "docx"]))
 
     def test_read_a_file_by_path_gives_blueforce_s_shape(self):
         status, answer, _ = self.call("POST", "/read", {"worker": "w1", "files": [{"path": "w1/cv.txt"}]})
@@ -1161,7 +1169,7 @@ class Service(unittest.TestCase):
         self.assertEqual(answer["mobile"], "9000012345")
         self.assertEqual(answer["files"], ["cv.txt"])
         extraction = answer["extraction"]
-        self.assertEqual(extraction["engine"], "KRONOS CV reader")
+        self.assertEqual(extraction["engine"], "ATHENA CV reader")
         self.assertEqual(extraction["pagesRead"], 1)
         self.assertLessEqual(set(extraction["fields"].values()), {"high", "low", "missing"})
         self.assertEqual(extraction["fields"]["mobile"], "high")
@@ -1251,7 +1259,7 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("POST", "/checked", {"worker": "w1"})[0], 400)
         self.assertEqual(self.call("POST", "/checked", {"worker": "a/b", "saved": {}})[0], 400)
 
-    def test_kronos_checks_only_when_told_what_the_master_list_holds(self):
+    def test_athena_checks_only_when_told_what_the_master_list_holds(self):
         """D158: /read answers `extraction.checkedBy`; with no "known" it is empty, and nothing is stored."""
         (self.root / "w2").mkdir()
         (self.root / "w2" / "cv.txt").write_text(CV, encoding="utf-8")
@@ -1288,28 +1296,44 @@ class Service(unittest.TestCase):
                         {"mobile": dict(entry, at=None)}, {"mobile": dict(entry, changed=1)}):
             with self.assertRaises(self.cv_service.Refused):
                 validate(invalid)
-        for reviewer in ("kronos ", "Kronos-AI", "(KRONOS)"):
+        for reviewer in ("athena ", "Athena-AI", "(ATHENA)", "kronos ", "Kronos-AI", "(KRONOS)"):   # KRONOS: before D179
             with self.assertRaises(self.cv_service.Refused):
                 validate({"mobile": dict(entry, by=reviewer)})
 
-    def test_checked_never_takes_kronos_s_own_checks(self):
-        """D158: /checked keeps what a person approved; KRONOS's checks are refused there and, listed apart in
-        `kronosChecked`, are kept only so scoring can leave them out."""
+    def test_checked_never_takes_athena_s_own_checks(self):
+        """D158: /checked keeps what a person approved; ATHENA's checks are refused there and, listed apart in
+        `athenaChecked`, are kept only so scoring can leave them out."""
         saved = json.loads(json.dumps(cv_fields.extract(pages(CV))["bfCv"]))
-        theirs = {"personal.dateOfBirth": {"by": "Kronos", "at": "2026-12-11T10:00:00Z", "changed": False}}
+        theirs = {"personal.dateOfBirth": {"by": "Athena", "at": "2026-12-11T10:00:00Z", "changed": False}}
         status, answer, _ = self.call("POST", "/checked", {"worker": "w1", "saved": saved, "checked": theirs})
         self.assertEqual(status, 400, answer)
-        self.assertIn("KRONOS", answer["error"])
+        self.assertIn("ATHENA", answer["error"])
         self.assertFalse((self.folder / "data" / "checked" / "w1.json").exists())
         person = {"mobile": {"by": "BF OBS", "at": "2026-12-11T10:00:00Z", "changed": False}}
         for bad in ("personal.dateOfBirth", [5], ["x" * 121]):
             self.assertEqual(self.call("POST", "/checked", {"worker": "w1", "saved": saved, "checked": person,
-                                                            "kronosChecked": bad})[0], 400)
+                                                            "athenaChecked": bad})[0], 400)
+        status, answer, _ = self.call("POST", "/checked", {"worker": "w1", "saved": saved, "checked": person,
+                                                           "athenaChecked": ["personal.dateOfBirth"]})
+        self.assertEqual((status, answer), (200, {"kept": "w1.json"}))
+        record = json.loads((self.folder / "data" / "checked" / "w1.json").read_text(encoding="utf-8"))
+        self.assertEqual((list(record["checked"]), record["athenaChecked"]), (["mobile"], ["personal.dateOfBirth"]))
+
+    def test_checked_still_reads_the_name_before_the_rename(self):
+        """D179: a BlueForce page from before the rename sends kronosChecked; it is kept as athenaChecked, never as a
+        person's check, and a request with both names is refused."""
+        saved = json.loads(json.dumps(cv_fields.extract(pages(CV))["bfCv"]))
+        person = {"mobile": {"by": "BF OBS", "at": "2026-12-11T10:00:00Z", "changed": False}}
+        self.assertEqual(self.call("POST", "/checked", {"worker": "w1", "saved": saved, "checked": person,
+                                                        "kronosChecked": "personal.dateOfBirth"})[0], 400)
+        both = {"worker": "w1", "saved": saved, "checked": person, "athenaChecked": [], "kronosChecked": []}
+        self.assertEqual(self.call("POST", "/checked", both)[0], 400)
+        self.assertFalse((self.folder / "data" / "checked" / "w1.json").exists())
         status, answer, _ = self.call("POST", "/checked", {"worker": "w1", "saved": saved, "checked": person,
                                                            "kronosChecked": ["personal.dateOfBirth"]})
         self.assertEqual((status, answer), (200, {"kept": "w1.json"}))
         record = json.loads((self.folder / "data" / "checked" / "w1.json").read_text(encoding="utf-8"))
-        self.assertEqual((list(record["checked"]), record["kronosChecked"]), (["mobile"], ["personal.dateOfBirth"]))
+        self.assertEqual((record["athenaChecked"], "kronosChecked" in record), (["personal.dateOfBirth"], False))
 
     def test_excel_and_word_copies_are_made_and_nothing_is_kept(self):
         def kept():
@@ -1337,7 +1361,7 @@ class Service(unittest.TestCase):
 
 
 def bf_cv_spec():
-    """An invented worker's BF CV for compiler/kronos_fill.py."""
+    """An invented worker's BF CV for compiler/athena_fill.py."""
     return {"template": "bf-cv",
             "fields": {"Kind": "Welder BF CV", "Bfid": "BFID-00-00001", "Name": "Sample Tester", "Headline": "Welder",
                        "ExperienceNote": "Total 2 years", "WpqNote": "", "TtNote": "None on record.",

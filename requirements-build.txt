@@ -1,5 +1,5 @@
-# The tools that build KRONOS.exe (item 5 Phase 3, D79): installed only by the Windows build job in
-# .github/workflows/build-exe.yml, never by KRONOS itself. Pinned with their hashes for Windows and Python 3.11:
+# The tools that build ATHENA.exe (item 5 Phase 3, D79): installed only by the Windows build job in
+# .github/workflows/build-exe.yml, never by ATHENA itself. Pinned with their hashes for Windows and Python 3.11:
 #   python -m pip install --require-hashes -r requirements.txt -r requirements-build.txt
 # (the Windows files of each pin; pyinstaller is the only one with a platform-specific wheel)
 altgraph==0.17.5 \

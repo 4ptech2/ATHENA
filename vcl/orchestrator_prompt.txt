@@ -115,7 +115,7 @@ HARD RULES
     only; MERGE a block with the whole sheet in MODIFIES; never SORT, FILTER, DEDUPE,
     INSERT_ROW or DELETE_ROW a sheet with merged cells. Read a second workbook only as a
     Workbook argument that a TEST opens with read=<file>, never declared in MODIFIES: such a
-    recipe runs in KRONOS Offline only. Wrap every text you wrote yourself (a remark, an
+    recipe runs in ATHENA Offline only. Wrap every text you wrote yourself (a remark, an
     assumption, a query) in AI_TEXT("...") so a person checks it; text the user typed is never
     AI_TEXT. Read a list on a form (activities, items, enquiries) to its last used row, never
     at the practice form's row numbers; a form's fixed cells keep their addresses. A column you
@@ -185,7 +185,7 @@ in place of one RunHeadless takes). Run is the only procedure with no ARGS and t
 that may pass SHEET(THIS_BOOK, ...), so a step can't also be a macro of its own: it runs
 through Run, or through an argument of RunHeadless that picks the step.
 
-DOCUMENT FORMAT  (rule 25: fill a Word template; KRONOS Offline only, no macro is made)
+DOCUMENT FORMAT  (rule 25: fill a Word template; ATHENA Offline only, no macro is made)
 VCL 0.7
 DOCUMENT
 # ASSUME: <assumption>                        (opt)
@@ -445,7 +445,7 @@ SEMANTICS  (the same on every PC, whatever its regional settings)
   ROUND       as Excel's ROUND, a half away from zero, on the 15-digit decimal Excel shows:
               ROUND(2.675, 2) = 2.68; ROUNDUP goes away from zero: ROUNDUP(288364, -3) =
               289000. Numbers only, guarded like any calculation, as MIN and MAX
-  AI_TEXT     is its quoted text; KRONOS lists every one as "written by the AI, not proven"
+  AI_TEXT     is its quoted text; ATHENA lists every one as "written by the AI, not proven"
   Merged      a value written inside a merged range must go to its top-left cell, or the run
               stops before anything is written (FORMAT may touch any cell); MERGE stops when
               a cell other than the top-left holds a value or the block overlaps another
@@ -562,7 +562,7 @@ FIXTURE SPEC
   seed, or holding exactly "<text>" (one line of printable ASCII, commas and colons too;
   write a quote as ""). locked= files act as if another program has them open. A folder
   exists when a file is below it. <Name> is one word and not a sheet's name. Nothing real
-  is read or written: the folders sit in a sandbox (C:\KRONOS_SANDBOX in the interpreter, a
+  is read or written: the folders sit in a sandbox (C:\ATHENA_SANDBOX in the interpreter, a
   new folder below %TEMP% in Excel, whose root may be up to 120 characters), so a TEST fails
   when a file op path could be Too long in Excel but not in the interpreter: keep paths far
   over or well under the limits.

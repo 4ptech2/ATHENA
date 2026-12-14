@@ -15,7 +15,7 @@ writes, next to this file:
   proposal_template.docx  a technical proposal (Part A) with {{fields}}, repeated rows, a section repeated per item with
                           a repeated row inside it, and an optional section
   bf_cv_template.docx     a worker's BF CV, with the headings and columns of the one BlueForce prints; unlike the others
-                          it is filled for real, by compiler/kronos_fill.py (D156)
+                          it is filled for real, by compiler/athena_fill.py (D156)
 
 Every name, number and price is invented. The workbooks hold each formula's value as Excel would have saved it, worked
 out here, so a reader that takes "the last values saved by Excel" finds them. The files are the same on every run: fixed
@@ -46,7 +46,7 @@ CORE = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>{title}</dc:title>'
-        '<dc:creator>KRONOS look-alike template (invented data)</dc:creator>'
+        '<dc:creator>ATHENA look-alike template (invented data)</dc:creator>'
         '<dcterms:created xsi:type="dcterms:W3CDTF">2026-11-20T00:00:00Z</dcterms:created>'
         '<dcterms:modified xsi:type="dcterms:W3CDTF">2026-11-20T00:00:00Z</dcterms:modified></cp:coreProperties>')
 
@@ -726,8 +726,8 @@ def enquiry_register():
             for col in "ABCDEFGHI":
                 ws.merge_cells(f"{col}{first}:{col}{r - 1}")
                 ws[f"{col}{first}"].alignment = Alignment(vertical="top", wrap_text=True)
-    ws["B2"].comment = Comment("Practice enquiry: two bottles of each size.", "KRONOS template")
-    ws["W5"].comment = Comment("Design pressure 12 barg, converted at 1 bar = 1.01972 kg/cm2.", "KRONOS template")
+    ws["B2"].comment = Comment("Practice enquiry: two bottles of each size.", "ATHENA template")
+    ws["W5"].comment = Comment("Design pressure 12 barg, converted at 1 bar = 1.01972 kg/cm2.", "ATHENA template")
     ws.freeze_panes = "B2"
     return b.save()
 

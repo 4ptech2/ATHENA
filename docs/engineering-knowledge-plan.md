@@ -1,10 +1,10 @@
-# KRONOS gets mechanical engineering and welding knowledge: the plan (D133)
+# ATHENA gets mechanical engineering and welding knowledge: the plan (D133)
 
 Status: **approved by Boss on 25 Nov 2026** (his answers below). One PR per phase; each is merged when CI is green.
 
 ## Context
 
-KRONOS knows no engineering by itself (D132). It works out a formula it is given, and its TESTs prove the arithmetic a
+ATHENA knows no engineering by itself (D132). It works out a formula it is given, and its TESTs prove the arithmetic a
 recipe states, never the physics or the units. On 25 Nov 2026 Boss asked to give it mechanical engineering and welding
 knowledge, and answered:
 
@@ -13,7 +13,7 @@ knowledge, and answered:
 2. **Where the formulas come from:** KGC's own samples (`samples/kgc/`, D106). I list every formula the samples already
    use, Boss confirms the list once, and each rule gets one worked example.
 3. **Values from licensed code books** (ASME II-D allowable stresses, ASME B16.5 flange ratings, ISO tables): Boss
-   keeps the values he uses in his own workbook; KRONOS reads it as "Workbook to read from" (D114, D120) and never
+   keeps the values he uses in his own workbook; ATHENA reads it as "Workbook to read from" (D114, D120) and never
    stores it. They never go into the public repo.
 4. **Order:** the glossary and the welding rules first, then the corpus batch of document jobs and the benchmark (they
    use these rules), then the vessel design checks.
@@ -53,11 +53,11 @@ code edition and a worked example for each (D132); until then they stay typed va
   confirms them), or Boss's hand-worked numbers. The TESTs themselves use invented look-alike values (D105).
 - Units are in the GOAL and the column names (kJ/mm, mm, barg, kg/cm2, kg, INR).
 - Review says, for every recipe with an engineering rule: "Engineering calculation: KGC's own formula (<source>). The
-  result is preliminary; a qualified engineer checks it before use." KRONOS never approves, signs or certifies anything,
+  result is preliminary; a qualified engineer checks it before use." ATHENA never approves, signs or certifies anything,
   and the "Checked by" and "Approved by" lines stay for people.
 - Values from code books never enter the repo, a test, a Claude prompt or the training data; the look-alike tables have
   invented values that are clearly not code values.
-- Words in the glossary never become facts: KRONOS uses them to understand a request, not to answer an engineering
+- Words in the glossary never become facts: ATHENA uses them to understand a request, not to answer an engineering
   question.
 
 ## Phases (one PR each)
@@ -68,12 +68,12 @@ code edition and a worked example for each (D132); until then they stay typed va
   repad, MAWP, MDMT, corrosion allowance, joint efficiency, hydrotest, NACE, HIC...), estimation (BOM, raw weight,
   finished weight, conversion, overheads, contingency, margin...), and KGC's shop words and abbreviations as the
   samples write them. Each term has a plain meaning and the ways people write it. The recipe finder's synonym table
-  (`compiler/kronos_finder.py`) reads it; the training data uses it with the shop-language requests (`docs/ai-plan.md`,
+  (`compiler/athena_finder.py`) reads it; the training data uses it with the shop-language requests (`docs/ai-plan.md`,
   Before March step 5). Boss may read and correct it; nothing in it is used as a number.
   **Done (D134):** 84 terms; their one-word spellings join the finder's word groups and ride inside `data/library.json`,
-  so KRONOS Offline and KRONOS.exe need no new file. The finder's scores on the corpus are unchanged (a paraphrase finds
+  so ATHENA Offline and ATHENA.exe need no new file. The finder's scores on the corpus are unchanged (a paraphrase finds
   its own recipe 404 of 405 times; the same family 80 of 135); in shop words it now finds what it missed ("MPI or DPT"
-  finds an NDE recipe, "MTR" matches the certificate recipe fully). Boss gets it in the next KRONOS Offline release.
+  finds an NDE recipe, "MTR" matches the certificate recipe fully). Boss gets it in the next ATHENA Offline release.
 - **E2, the rule sheet for Boss** (`docs/engineering-rules.md`): every rule above with its formula, units, inputs,
   source cell and its worked example taken from the sample. **Boss's one action:** reply "confirmed", or correct a row.
   The 0.5t to 2t rule is confirmed or left out here.

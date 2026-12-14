@@ -15,7 +15,7 @@ They are made by `make_templates.py` (run `python data/templates/make_templates.
 | `enquiry_register.xlsx` | the marketing enquiry register | three enquiries: two with columns A to I merged over their item rows, one with a single item; Shell OD and kg/cm2 formulas; two cell notes; dates as text |
 | `estimate_template.docx` | the internal estimation sheet | fields, a repeated row, a repeated column, a repeated paragraph and a repeated section, a header with a logo and fields, a footer with page numbers |
 | `proposal_template.docx` | the technical proposal (Part A) | fields, repeated rows, a section repeated per item with a repeated row inside it, an optional section, a header with a logo |
-| `bf_cv_template.docx` | not a KGC document: BlueForce's CV, the Word copy `compiler/kronos_fill.py` makes (D156) | fields, seven tables that each repeat one row (personal facts, skills, experience, WPQs, trade tests, IBRs, ID documents), three optional sections (skills, WPQ, IBR) |
+| `bf_cv_template.docx` | not a KGC document: BlueForce's CV, the Word copy `compiler/athena_fill.py` makes (D156) | fields, seven tables that each repeat one row (personal facts, skills, experience, WPQs, trade tests, IBRs, ID documents), three optional sections (skills, WPQ, IBR) |
 
 The workbooks hold each formula's value as Excel saves it (worked out by the script; LibreOffice, made to recalculate,
 gives the same 168 values), so a reader of "the last values saved by Excel" finds them.

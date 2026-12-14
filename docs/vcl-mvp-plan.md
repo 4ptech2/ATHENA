@@ -14,7 +14,7 @@ Running the generated VBA in Excel is optional and never blocks work.
   so any future Excel run can be compared automatically
 
 **Status: working** for all 12 specs (task_06 uses the provable rewrite; task_12 is the router) and
-Examples 1 and 3. Numbers as of 20 Oct 2026, unit tests as of 31 Oct (`docs/kgc-kronos-context.md`
+Examples 1 and 3. Numbers as of 20 Oct 2026, unit tests as of 31 Oct (`docs/kgc-athena-context.md`
 section 8 is kept current):
 
 | Automated check | Result |
@@ -62,7 +62,7 @@ language, rule 19 warns when a spec doesn't use them, and the whole-workbook sco
 
 CLAUDE.md, and Boss, number the open work differently: its item 1 (the router) is item 4 here,
 its item 2 (the rest of revision 3) is item 5, its item 3 (CALL and BUILD) is item 5b, its item 4
-(the AI plan's Stage A) is items 6 and 7, and its item 5 (the KGC KRONOS app) is item 9.
+(the AI plan's Stage A) is items 6 and 7, and its item 5 (the ATHENA app) is item 9.
 
 1. **Integrate the MVP** into the repo. Unify the two fixture generators, apply the task_06
    rewrite, record the decisions, and make CI run the whole `vclc all` pipeline.
@@ -110,18 +110,18 @@ its item 2 (the rest of revision 3) is item 5, its item 3 (CALL and BUILD) is it
    about 7 billion, Apache 2.0 or MIT), and the benchmark chooses (D102). It writes VCL (D31, `docs/ai-plan.md`) and, since D90 (`docs/ai-vba-plan.md`), the VBA
    from a proven recipe, used only when a VBA simulator proves it against the recipe's TESTs; otherwise the
    compiler's VBA. Excel conformance runs whenever Boss chooses. It trains on the new PC, with its datasets,
-   checkpoints and models on the 300 GB reserved for KRONOS there; models trained on real data never leave
-   that PC (D91, `docs/kronos-storage-plan.md`).
-9. **The KGC KRONOS desktop app** (Boss asked on 30 Oct 2026; `docs/kronos-app.md`, D68 to D71):
-   a window where a person types a request; KRONOS asks Claude Code (the Claude Code CLI, D147; ChatGPT Codex before it) for the VCL,
+   checkpoints and models on the 300 GB reserved for ATHENA there; models trained on real data never leave
+   that PC (D91, `docs/athena-storage-plan.md`).
+9. **The ATHENA desktop app** (Boss asked on 30 Oct 2026; `docs/athena-app.md`, D68 to D71):
+   a window where a person types a request; ATHENA asks Claude Code (the Claude Code CLI, D147; ChatGPT Codex before it) for the VCL,
    proves it with this toolchain, sends problems back for up to 2 more tries, and saves the VBA
-   module with a starter macro. Tkinter, one KRONOS.exe built by GitHub Actions; Boss's PC first,
+   module with a starter macro. Tkinter, one ATHENA.exe built by GitHub Actions; Boss's PC first,
    then the team on the company drive. It comes before corpus batch 3 (D71), and from March 2027
    our own model replaces Claude Code behind the same window (D31). Phase 0, the design, is merged (PR #58);
    Phase 1, the engine and `vclc ask`, is done (D72). Phase 2, the window, comes before everything
    else (D74): a four-step wizard (Ask, Questions, Review, Save) in PRs 2.0 to 2d (2.0, 2a the engine
    hooks and the controller, 2b the window, 2c Settings, History, Help and the Recipe window, and 2d
-   Suggest for the corpus are done; D75 to D78: the window is complete). Phase 3, KRONOS.exe built on
+   Suggest for the corpus are done; D75 to D78: the window is complete). Phase 3, ATHENA.exe built on
    Windows with its self-test, a release workflow and the guide, is done (D79). Next is the pilot
-   (Phase 4), once IT approves KRONOS.exe and the Claude Code CLI (the request is done, D101; Claude approved, D147). Since D98 to D100
+   (Phase 4), once IT approves ATHENA.exe and the Claude Code CLI (the request is done, D101; Claude approved, D147). Since D98 to D100
    every compiled macro also runs in the VBA simulator against its TESTs (`vclc sim`).

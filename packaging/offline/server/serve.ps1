@@ -1,4 +1,4 @@
-# KRONOS offline: the same tiny server, for Windows computers with neither Node.js nor Python.
+# ATHENA offline: the same tiny server, for Windows computers with neither Node.js nor Python.
 # Uses only PowerShell, which comes with Windows. The launcher passes the app folder in; this
 # script does not depend on knowing where it is itself.
 param([string]$AppFolder)
@@ -15,8 +15,8 @@ $root = [System.IO.Path]::GetFullPath($AppFolder).TrimEnd('\')
 $index = [System.IO.Path]::Combine($root, 'index.html')
 if (-not [System.IO.File]::Exists($index)) {
   Write-Host ""
-  Write-Host "I can't find the KRONOS app here: $root"
-  Write-Host "Make sure you unzipped the whole folder, and start KRONOS from inside it."
+  Write-Host "I can't find the ATHENA app here: $root"
+  Write-Host "Make sure you unzipped the whole folder, and start ATHENA from inside it."
   exit 1
 }
 
@@ -32,18 +32,18 @@ try {
   $listener.Start()
 } catch {
   Write-Host ""
-  Write-Host "Port $port is busy. KRONOS may already be running: open http://localhost:$port/ in your browser."
+  Write-Host "Port $port is busy. ATHENA may already be running: open http://localhost:$port/ in your browser."
   exit 1
 }
 
 Write-Host ""
-Write-Host "KRONOS Offline, version dev"
-Write-Host "KRONOS is running at http://localhost:$port/"
+Write-Host "ATHENA Offline, version dev"
+Write-Host "ATHENA is running at http://localhost:$port/"
 Write-Host "App folder: $root"
 Write-Host "Keep this window open while you use it. Close it (or press Ctrl+C) to stop."
 Write-Host ""
 
-# Internet Explorer can't run KRONOS, and some computers have no default browser at all
+# Internet Explorer can't run ATHENA, and some computers have no default browser at all
 # (Start-Process then fails with "No application is associated"). So unless another default
 # browser is set, look for Chrome, Edge or Firefox by name.
 function Open-Browser([string]$url) {
@@ -68,7 +68,7 @@ function Open-Browser([string]$url) {
 
 if (-not (Open-Browser "http://localhost:$port/")) {
   Write-Host "Your browser did not open by itself. Open Chrome, Edge or Firefox and type:  localhost:$port"
-  Write-Host "(Internet Explorer can't show KRONOS.)"
+  Write-Host "(Internet Explorer can't show ATHENA.)"
   Write-Host ""
 }
 

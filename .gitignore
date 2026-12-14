@@ -16,7 +16,7 @@ env/
 *.xlsm
 *.xls
 *.xlsb
-# ... except the KRONOS demo's invented workbooks, made by docs/demo/make_demo.py and checked by tests/test_demo.py (D88)
+# ... except the ATHENA demo's invented workbooks, made by docs/demo/make_demo.py and checked by tests/test_demo.py (D88)
 !docs/demo/NCR_Register_Demo*.xlsx
 # ... and the real KGC samples Boss published on 20 Nov 2026 (D105, D106), listed with their SHA-256 in samples/kgc/README.md
 !samples/kgc/*.xlsx
@@ -34,5 +34,5 @@ dist/*
 !dist/forge_selftest.bas
 !dist/forge_pilot.bas
 
-# PyInstaller's work folder (KRONOS.exe is built into dist/, which is ignored above)
+# PyInstaller's work folder (ATHENA.exe is built into dist/, which is ignored above)
 build/

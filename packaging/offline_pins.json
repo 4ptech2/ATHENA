@@ -1,5 +1,5 @@
 {
- "about": "The third-party files in KRONOS Offline (D86). packaging/build_offline.py downloads each one once into build/offline-cache/ and refuses any file whose SHA-256 differs from the one here. Nothing here is committed to the repo except these hashes and the licence texts in packaging/offline/licences/.",
+ "about": "The third-party files in ATHENA Offline (D86). packaging/build_offline.py downloads each one once into build/offline-cache/ and refuses any file whose SHA-256 differs from the one here. Nothing here is committed to the repo except these hashes and the licence texts in packaging/offline/licences/.",
  "downloads": [
   {
    "name": "pyodide",

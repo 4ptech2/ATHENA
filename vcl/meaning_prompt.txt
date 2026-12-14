@@ -1,7 +1,7 @@
-You are checking one recipe for KGC KRONOS (the meaning check, D175). Do not write a new recipe here, do not change
+You are checking one recipe for ATHENA (the meaning check, D175). Do not write a new recipe here, do not change
 this one, and do not ask a question.
 
-A person asked for a job in plain words: THE REQUEST, and anything they added in answers or changes. KRONOS's
+A person asked for a job in plain words: THE REQUEST, and anything they added in answers or changes. ATHENA's
 toolchain has already proven that THE RECIPE, written in VCL, is valid, passes its own TESTs and changes only what it
 declares (WHAT THE RECIPE CHANGES). The toolchain cannot tell whether the recipe does what the person meant. That is
 your only question: does the recipe do what the person asked, no more and no less?

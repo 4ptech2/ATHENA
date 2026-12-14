@@ -50,7 +50,7 @@ S2 = source(TUNE, "secret-pan.pdf", 3, [([1], "pan", "high", ["pan-number"]),
 # Source 3, a new worker (held out): one row not reviewed yet, one skipped.
 S3 = source(NEW, "secret-other.pdf", 2, [([1], "bank", "high", ["bank-words"]),
                                         ([2], "certificate", "low", ["numbered-certificate"])])
-# Source 4, to tune on: a kind KRONOS does not know, so the source is not measured until the row is fixed.
+# Source 4, to tune on: a kind ATHENA does not know, so the source is not measured until the row is fixed.
 S4 = source(TUNE, "secret-voter.pdf", 1, [([1], "voter_id", "low", ["voter-words"])])
 
 EDITS = {(1, 0): ("CV", None, None, None), (1, 1): ("Aadhaar", None, None, None), (1, 2): ("Bank", None, None, None),

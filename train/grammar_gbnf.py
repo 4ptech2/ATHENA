@@ -21,7 +21,7 @@ Two sources, never copied by hand:
 What the grammar is, exactly:
 - the model's *canonical* form: key names padded to column 9, an OP's value indented 2 spaces per level (the lines
   `vclc fmt` writes), `# ASSUME:` lines first, one final newline. Inside a line a space is optional between tokens
-  (`sp`), at most one, so the grammar is looser than the formatter and KRONOS runs `vclc fmt` on the result anyway;
+  (`sp`), at most one, so the grammar is looser than the formatter and ATHENA runs `vclc fmt` on the result anyway;
 - slightly stricter than the parser where the validator is stricter: a TASK has GOAL, PROC, KIND, MODULE, an OP and
   ERR; a top-level TASK or DOCUMENT has FIXTURE and TEST lines; a block step has a body; CASE only inside SELECT_CASE;
   a BUILD repeats its own version line in every TASK;

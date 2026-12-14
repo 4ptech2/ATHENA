@@ -1,9 +1,9 @@
 # The CV reading service: hand-over note for BlueForce's developer
 
-KRONOS's CV reader (D149 to D156) reads a worker's CV and documents and fills in a draft of BlueForce's BF CV, saying
+ATHENA's CV reader (D149 to D156) reads a worker's CV and documents and fills in a draft of BlueForce's BF CV, saying
 for each field how sure it is. `reader/cv_service.py` offers it as a small web service on the same PC as BlueForce.
 This note says what it does, how to install it on BlueForce's server PC, and how BlueForce calls it. **The change to
-BlueForce's repo is yours to make**: KRONOS only provides the service and this contract.
+BlueForce's repo is yours to make**: ATHENA only provides the service and this contract.
 
 ## What it gives you
 
@@ -11,7 +11,7 @@ BlueForce already has the place for it. `apps/web/src/data/mockAiExtractor.ts` s
 replace this later; the shape stays", and the service returns that shape:
 
 - `bfCv`: a BF CV (`domain/bfCv.ts`), or `null` when no file could be read at all (use `emptyBfCv(candidate)`).
-- `extraction`: an `AiExtraction` (`domain/aiExtraction.ts`): `at`, `engine` ("KRONOS CV reader"), `pagesRead`,
+- `extraction`: an `AiExtraction` (`domain/aiExtraction.ts`): `at`, `engine` ("ATHENA CV reader"), `pagesRead`,
   `fields` (a field path from `fieldPaths` mapped to `"high"`, `"low"` or `"missing"`), and `unreadable: true` when
   nothing could be read (then the candidate needs typing, as decision 403 says). It also has `ocr`, the engines used.
   It has `proof` too (11 Dec 2026): for a field marked `"high"` because two of the worker's documents agree
@@ -33,18 +33,18 @@ is how the reader is measured and later improved.
 **How good it is today** (8 Dec 2026, 40 real CVs on Boss's PC, against the master list): 145 of 240 scored fields are
 right (about 60%; 141 of 219, about 64%, before years of experience and IBR were scored too); 10 were wrong yet marked
 sure; every other miss is flagged amber or red. Nothing is trained: it is open OCR and rules. A person still checks
-every CV, except the fields KRONOS checks by itself (below).
+every CV, except the fields ATHENA checks by itself (below).
 
 ## Showing a reading nobody has checked yet
 
 Server Test shows the draft's jobs, certificates and schooling on the staff profile, under the note "Read from the CV by
-KRONOS — not checked yet", with a button to check it. If BlueForce does the same, keep these rules: only where the
+ATHENA — not checked yet", with a button to check it. If BlueForce does the same, keep these rules: only where the
 profile's own list is empty; never to employers or on the worker's own page; never in Find, on the BF CV or in a saved
 record; and never sent to `POST /checked`, which is for what a person has approved.
 
-## Checked by KRONOS (D158, 11 Dec 2026)
+## Checked by ATHENA (D158, 11 Dec 2026)
 
-Boss decided that KRONOS checks by itself: nobody was checking the CVs, so a field KRONOS is sure of on strong proof is
+Boss decided that ATHENA checks by itself: nobody was checking the CVs, so a field ATHENA is sure of on strong proof is
 shown as checked, and a person looks at the rest. A field is in `checkedBy` only when **all** of these hold:
 
 1. its kind has been cleared by `python reader/cv_read.py gate` on the 40 measured CVs: at least 3 answers sure on
@@ -55,17 +55,17 @@ shown as checked, and a person looks at the rest. A field is in `checkedBy` only
    lines pass; never one document's label;
 3. `known` was sent and the master list does not contradict it (a different value means a person looks).
 
-What BlueForce should do with it: show those fields as "Checked by KRONOS", with a label of their own, unlike a person's
+What BlueForce should do with it: show those fields as "Checked by ATHENA", with a label of their own, unlike a person's
 check and unlike "not checked yet". **"Mark work-ready" stays a person's click**, and it is the person who saves the
-CV. Never send KRONOS's checks to `POST /checked` as a person's; list them in `kronosChecked` instead. They are not
+CV. Never send ATHENA's checks to `POST /checked` as a person's; list them in `athenaChecked` instead. They are not
 answers to score or to train on (KR-4).
 
-## The contract (API version 3)
+## The contract (API version 4)
 
 The service listens on `127.0.0.1` only (default port 5185): nothing on the network can reach it, so call it from
 BlueForce's server on the same PC, never from client PCs. All bodies are JSON, UTF-8.
 
-`GET /health` → `200 {"ok": true, "api": 3, "engine": "KRONOS CV reader", "ocr": ["Tesseract", "RapidOCR"], "busy": false,
+`GET /health` → `200 {"ok": true, "api": 3, "engine": "ATHENA CV reader", "ocr": ["Tesseract", "RapidOCR"], "busy": false,
 "fill": ["xlsx", "docx"]}` (`fill` is empty when this PC cannot make the files; `/read` works the same either way).
 
 `POST /read`
@@ -87,17 +87,17 @@ BlueForce's server on the same PC, never from client PCs. All bodies are JSON, U
 - `known` (optional, API 3, D158): what the master list holds for this worker, as text: `dateOfBirth` as `YYYY-MM-DD`,
   `aadhaarLast4` and `passportLast4` as the last four characters (a masked number is fine). Send `{}` for an empty master record, or an empty string or `null` for a
   kind the list holds nothing of. At most 10 entries of 40 characters; other keys are ignored. It is only compared with
-  the reading: it is never stored, logged or sent back. **Without `known`, KRONOS checks nothing.**
+  the reading: it is never stored, logged or sent back. **Without `known`, ATHENA checks nothing.**
 
 → `200 {"worker", "bfCv", "mobile", "extraction", "files": [names read], "pageCount", "problems": ["name: why", ...]}`.
 For master-list IDs, spaces and hyphens are removed. Aadhaar accepts four digits, optionally preceded by four or eight mask characters. Passport accepts four letters or digits, optionally preceded by mask characters. Masks use X (either case) or *. A malformed nonempty value leaves that field for human review.
 
 A file that can't be read is listed in `problems`; the others are still read.
 
-`extraction.checkedBy` (D158) holds the fields KRONOS checked by itself, by field path, each
-`{"by": "KRONOS", "proof": "documents-agree" | "check-digit" | "passport-lines", "master": "agrees" | "silent"}`;
+`extraction.checkedBy` (D158) holds the fields ATHENA checked by itself, by field path, each
+`{"by": "ATHENA", "proof": "documents-agree" | "check-digit" | "passport-lines", "master": "agrees" | "silent"}`;
 `master` says whether the master list's value (from `known`) matched the reading or held nothing. It holds no value.
-Today only `personal.dateOfBirth` and `ids.Aadhaar.last4` can be there (see "Checked by KRONOS" below).
+Today only `personal.dateOfBirth` and `ids.Aadhaar.last4` can be there (see "Checked by ATHENA" below).
 
 `POST /checked`
 
@@ -110,10 +110,10 @@ Today only `personal.dateOfBirth` and `ids.Aadhaar.last4` can be there (see "Che
 → `200 {"kept": "c-000123.json"}`, written to the service's checked folder (one file per worker; a later one replaces
 it). Every string in it has its identity numbers cut to the last four characters first.
 
-`checked` is optional. When supplied, it must be an object with at most 500 field paths, each at most 120 characters. Each entry contains exactly three keys: `by` (nonblank text, up to 80 characters), `at` (text) and `changed` (boolean). Invalid entries receive HTTP 400. Reviewer names beginning with KRONOS are reserved, including case, leading punctuation and whitespace variations.
+`checked` is optional. When supplied, it must be an object with at most 500 field paths, each at most 120 characters. Each entry contains exactly three keys: `by` (nonblank text, up to 80 characters), `at` (text) and `changed` (boolean). Invalid entries receive HTTP 400. Reviewer names beginning with ATHENA are reserved, including case, leading punctuation and whitespace variations.
 
-`checked` is for what a person approved. An entry in it with `"by": "KRONOS"` is refused with `400`, and nothing is
-kept. To say which fields KRONOS checked and the person left alone, list their paths in `"kronosChecked": [...]`
+`checked` is for what a person approved. An entry in it with `"by": "ATHENA"` is refused with `400`, and nothing is
+kept. To say which fields ATHENA checked and the person left alone, list their paths in `"athenaChecked": [...]`
 (API 3): they are kept, and `cv_read.py score --checked` leaves them out, because nobody looked at them.
 
 `POST /fill/xlsx` (D156): an Excel copy of figures BlueForce already shows.
@@ -125,7 +125,7 @@ kept. To say which fields KRONOS checked and the person left alone, list their p
 A value is text, a number, true or false, `null`, or `{"date": "2027-04-01"}`. Text stays text, so `=1+1` is never a
 formula. At most 20 sheets, 40 columns, 5,000 rows a sheet, 100,000 cells and 2,000 characters a value.
 
-`POST /fill/docx` (D156): the BF CV as a Word file, from KRONOS's template `data/templates/bf_cv_template.docx`.
+`POST /fill/docx` (D156): the BF CV as a Word file, from ATHENA's template `data/templates/bf_cv_template.docx`.
 
 ```json
 {"template": "bf-cv",
@@ -137,7 +137,7 @@ formula. At most 20 sheets, 40 columns, 5,000 rows a sheet, 100,000 cells and 2,
 ```
 
 Every field must be given; a file with a gap is refused. `personal` needs at least one row. The columns of each table
-are in `compiler/kronos_fill.py`. Both answers are `200 {"data": "<base64 of the file>"}`. The files are made in memory:
+are in `compiler/athena_fill.py`. Both answers are `200 {"data": "<base64 of the file>"}`. The files are made in memory:
 the service keeps nothing of the request.
 
 **Errors** are `{"error": "<plain words>"}` with 400 (a bad request), 401 (token missing or wrong), 403 (a file outside
@@ -188,9 +188,9 @@ service doesn't answer, treat the CV as unread (needs typing): BlueForce must wo
 1. **Python 3.11** (64-bit, from python.org), for all users.
 2. **Tesseract 5** (Apache 2.0) with English and Hindi (`eng`, `hin`, `osd`). The reader finds it through the
    `TESSERACT_EXE` environment variable, in `PATH`, or in `C:\Program Files\Tesseract-OCR`.
-3. **KRONOS's reader:** the `reader/` folder and `requirements-reader.txt` from this repo, in a folder of their own,
-   e.g. `C:\KRONOS-Reader`. Then `python -m pip install --require-hashes -r requirements-reader.txt`.
-   For the Excel and Word copies, add beside it, in the same layout: `compiler\kronos_fill.py`, `compiler\vcl_docx.py`,
+3. **ATHENA's reader:** the `reader/` folder and `requirements-reader.txt` from this repo, in a folder of their own,
+   e.g. `C:\ATHENA-Reader`. Then `python -m pip install --require-hashes -r requirements-reader.txt`.
+   For the Excel and Word copies, add beside it, in the same layout: `compiler\athena_fill.py`, `compiler\vcl_docx.py`,
    `compiler\errcodes.py`, `compiler\resources.py` and `data\templates\bf_cv_template.docx`, and install `openpyxl`
    (pinned in `requirements.txt`).
 4. Optional, more accurate on phone photos: RapidOCR, `python -m pip install --no-deps --require-hashes -r
@@ -203,7 +203,7 @@ service doesn't answer, treat the CV as unread (needs typing): BlueForce must wo
    account as BlueForce Server):
 
 ```
-"C:\Program Files\Python311\python.exe" -I C:\KRONOS-Reader\reader\cv_service.py --data C:\BlueForce-Data\cv-reader --root C:\BlueForce-Data\files
+"C:\Program Files\Python311\python.exe" -I C:\ATHENA-Reader\reader\cv_service.py --data C:\BlueForce-Data\cv-reader --root C:\BlueForce-Data\files
 ```
 
    Add `--token-file C:\BlueForce-Data\cv-reader\token.txt` (a random string of 16 or more characters, readable only
@@ -236,7 +236,7 @@ Since 8 Dec 2026 (all in Server Test's own patches; BlueForce's repo is unchange
 - the BF CV has "Word copy" beside Print (BF Team only), and the BlueForce list has the workforce report and the
   master list's rows to fix as Excel. The Word copy leaves out the printed CV's line "checked against it by the
   BlueForce onboarding team", which is not true of a worker nobody has checked;
-- searches and forwarded inquiry emails read KRONOS's glossary (`data/domain/glossary.md`: TIG, MMA, Hindi and Roman
+- searches and forwarded inquiry emails read ATHENA's glossary (`data/domain/glossary.md`: TIG, MMA, Hindi and Roman
   trade words); what is stored stays one code per process;
 - every build runs the master-list check (`data/verified/c185`) on the master list and shows its rows in the app. An
   import in BlueForce could run the same check before it accepts a file.

@@ -86,7 +86,7 @@ data/repair/                      generated "failing spec + codes -> fixed spec"
 The VBA is not stored: it is derived and goes stale. `vclc export` writes the dataset as JSON
 Lines (request, GOAL, spec, VBA freshly compiled, repairs) into `dist/`, which is git-ignored,
 and a test proves every stored pair still passes the toolchain. On the new PC, from March 2027,
-the training datasets go into `KRONOS\train\data`, next to the private library's real pairs,
+the training datasets go into `ATHENA\train\data`, next to the private library's real pairs,
 which never come into the repo (D91). The `data/*/README.md` files,
 which describe the old Excel-based plan, are rewritten to match.
 

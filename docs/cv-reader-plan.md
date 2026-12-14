@@ -1,6 +1,6 @@
 # The CV reader (D149)
 
-Boss, 7 Dec 2026: KRONOS learns BlueForce's "Digitize CV" step. Today a person looks at a worker's CV and types it into
+Boss, 7 Dec 2026: ATHENA learns BlueForce's "Digitize CV" step. Today a person looks at a worker's CV and types it into
 BlueForce's standard CV form (the BF CV). The reader does the first pass: it fills in the form and says how sure it is
 of each field, and a person checks it.
 
@@ -132,7 +132,7 @@ March 2027 and a few hundred checked CVs; each "Mark work-ready" adds one.
 
 ## Which "sure" answers rest on proof (11 Dec 2026)
 
-Boss (11 Dec 2026): nobody is checking the CVs (no checked answer since 7 Dec), so KRONOS should mark a field as checked
+Boss (11 Dec 2026): nobody is checking the CVs (no checked answer since 7 Dec), so ATHENA should mark a field as checked
 by itself when its proof is strong, and a person should look only at the doubtful ones. Step one is to measure what
 "sure" is worth, field by field, which the existing score could not say: it counted wrong-and-sure, not what made the
 reader sure.
@@ -175,10 +175,10 @@ encouraging, not proof; the real argument for a check digit is that it is arithm
 master list, so "the master list does not contradict it" cannot be tested against them: it would remove every wrong
 answer by definition. The measure here is therefore the proof alone, which is the stricter test.
 
-## Checked by KRONOS (11 Dec 2026, D158)
+## Checked by ATHENA (11 Dec 2026, D158)
 
-The rule Boss chose ("KRONOS checks by itself") is in `reader/cv_checks.py`. A field is **checked by KRONOS** when all
-three hold, and the reader says so in `extraction.checkedBy` (by path: `{"by": "KRONOS", "proof", "master"}`, no value):
+The rule Boss chose ("ATHENA checks by itself") is in `reader/cv_checks.py`. A field is **checked by ATHENA** when all
+three hold, and the reader says so in `extraction.checkedBy` (by path: `{"by": "ATHENA", "proof", "master"}`, no value):
 
 D160 makes the gate and the live checks use the same table of permitted proof for each field. An unknown or misplaced label counts as label only. Both the gate and half-specific scoring stop on an invalid split label and report the number of invalid labels. Workers without a split entry belong to the held half.
 
@@ -190,11 +190,11 @@ D160 makes the gate and the live checks use the same table of permitted proof fo
 2. **It rests on strong proof**: `extraction.proof` has an entry (two documents agree, a check digit passes, the
    passport's lines pass).
 3. **The master list does not contradict it.** The caller sends what the list holds (`known` in `POST /read`); a different
-   value leaves the field to a person. With no `known`, KRONOS checks nothing.
+   value leaves the field to a person. With no `known`, ATHENA checks nothing.
 
 Today (40 CVs, 20 a half, drafts rebuilt from the cached text):
 
-| Kind | Tune: sure on proof / wrong | Held: sure on proof / wrong | Checked by KRONOS |
+| Kind | Tune: sure on proof / wrong | Held: sure on proof / wrong | Checked by ATHENA |
 | --- | --- | --- | --- |
 | birth date | 5 / 0 | 4 / 0 | yes |
 | Aadhaar last 4 | 12 / 0 | 10 / 0 | yes |
@@ -207,8 +207,8 @@ decision made with both in view, not a blind test; it errs on the side of fewer 
 Zero wrong in 4 to 12 answers is encouraging, not proof; what makes the two kinds sound is that their proof is
 arithmetic (a check digit) or two documents agreeing. The master-list condition (3) cannot be measured against these
 answers, since they are the master list: the numbers above are the proof's alone. Gender and PAN also have a proof but no
-known answers, so they are not cleared. Fields KRONOS checks are **not a person's checks**: `POST /checked` refuses them,
-`kronosChecked` lists them so scoring leaves them out, and "Mark work-ready" stays a person's click. Showing them in Server Test is KR-3.
+known answers, so they are not cleared. Fields ATHENA checks are **not a person's checks**: `POST /checked` refuses them,
+`athenaChecked` lists them so scoring leaves them out, and "Mark work-ready" stays a person's click. Showing them in Server Test is KR-3.
 
 ### Choosing CV-reader training answers (KR-4, D162)
 
@@ -217,7 +217,7 @@ or the corrected value a person explicitly saved. A blank master-list field supp
 "Mark work-ready" or saving a whole CV supplies no evidence that they corrected any particular field.
 
 Exclude every path marked as machine-checked in the draft's `extraction.checkedBy` or the saved record's
-`kronosChecked`. Keep the reader's original value out of the training answers even if it was marked sure and passed
+`athenaChecked`. Keep the reader's original value out of the training answers even if it was marked sure and passed
 the gate. If a person later corrects that field, only the separately recorded human correction can qualify, with its
 source retained. Omit any candidate whose source cannot be established.
 
@@ -250,7 +250,7 @@ Summary gives counts, including unreadable sources. An unreadable source gives e
 
 ### Measuring the split (DS-5, D168)
 
-Once Boss has corrected the review sheet (filled Your kind, Your pages or Skip), measure how right KRONOS was:
+Once Boss has corrected the review sheet (filled Your kind, Your pages or Skip), measure how right ATHENA was:
 
 ```
 python reader/cv_read.py split REVIEW_DIR/docs-review-YYYY-MM-DD.sources.json --out HALVES.json
@@ -266,5 +266,5 @@ person did not touch is never counted right, and a source with a row that needs 
 the row). Certificate subtypes are not measured: Your kind has none.
 
 What it cannot see: rows left untouched (so to measure High rows, type the kind on some of them too), and a page
-KRONOS dropped as blank, which the sheet cannot claim today (docs-apply refuses it as well). Pages are counted by the
-kind the person gave them, so a page KRONOS called ID but that is really a CV lowers the CV score.
+ATHENA dropped as blank, which the sheet cannot claim today (docs-apply refuses it as well). Pages are counted by the
+kind the person gave them, so a page ATHENA called ID but that is really a CV lowers the CV score.

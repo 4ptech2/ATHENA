@@ -1,4 +1,4 @@
-# Known gaps: KRONOS Offline version 6 on the real KGC samples (21 Nov 2026)
+# Known gaps: ATHENA Offline version 6 on the real KGC samples (21 Nov 2026)
 
 Found by a dry run of the published version 6 (main `95bf184`) on Boss's samples in `samples/kgc/` (D101, D106): a
 read-only check in a scratch folder, nothing from the samples copied into the repo. Boss's word on 21 Nov 2026: "record
@@ -21,7 +21,7 @@ only the old and new values. The copy is "right" by the recipe's own words, but 
 told.
 - Fix: when a write replaces a formula, the result says so in `warnings` (and Review shows it first, like the other
   warnings to tick before the download): "H36 held a formula, =..., and now holds text".
-- Where: `compiler/kronos_book.py` (`_warnings`, `_summary`), `web/app.js` (Review and the download ticks).
+- Where: `compiler/athena_book.py` (`_warnings`, `_summary`), `web/app.js` (Review and the download ticks).
 - Test: an invented look-alike with a formula cell; a recipe that overwrites it; the warning is present; a recipe that
   overwrites a plain cell gives none.
 

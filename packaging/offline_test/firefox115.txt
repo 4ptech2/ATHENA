@@ -1,4 +1,4 @@
-# KRONOS Offline's page test on Firefox 115, the last Firefox for Windows 7 and 8.1 (D86), in the old-browsers
+# ATHENA Offline's page test on Firefox 115, the last Firefox for Windows 7 and 8.1 (D86), in the old-browsers
 # job of .github/workflows/build-offline.yml on Ubuntu 22.04: Playwright 1.37 ships Firefox 115.
 #   python -m pip install --require-hashes -r requirements.txt -r packaging/offline_test/firefox115.txt
 # (the Linux x86_64 files of each pin, for Python 3.11)

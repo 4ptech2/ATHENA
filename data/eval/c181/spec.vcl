@@ -1,6 +1,6 @@
 VCL 0.7
 DOCUMENT
-# ASSUME: Today is the date KRONOS gives the run; the recipe takes it as the argument onDate, typed as text such as 25 Nov 2026.
+# ASSUME: Today is the date ATHENA gives the run; the recipe takes it as the argument onDate, typed as text such as 25 Nov 2026.
 # ASSUME: The request gives no item line, end user, enquiry ref, basis, items, equipment or queries, so those fields are "" and those parts are removed.
 # ASSUME: The NACE annexure is kept because the job is sour service.
 GOAL     Fill the proposal cover with the client and proposal number and keep the NACE annexure with its two requirements.

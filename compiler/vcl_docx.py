@@ -1,5 +1,5 @@
 """Fill a Word template (VCL 0.7 part 3f, the DOCUMENT kind; docs/vep-0.7-documents.md, D115), with the standard
-library only (zipfile and xml.etree), so the toolchain and KRONOS Offline's page need nothing new.
+library only (zipfile and xml.etree), so the toolchain and ATHENA Offline's page need nothing new.
 
 The template is marked up as data/templates/README.md says: {{Name}} fields anywhere (the body, tables, headers and
 footers), a table row or column of fields that repeats, and sections between the paragraphs {{BEGIN Name}} and
@@ -25,7 +25,7 @@ from errcodes import coded
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W = "{%s}" % W_NS
-TAG = "{urn:kronos-template}t"   # a table's number in the template, while filling (taken out before writing)
+TAG = "{urn:athena-template}t"   # a table's number in the template, while filling (taken out before writing)
 FIELD = re.compile(r"\{\{([A-Za-z0-9_]+)\}\}")
 MARKER = re.compile(r"^\{\{(BEGIN|END) ([A-Za-z0-9_]+)\}\}$")
 PARTS = re.compile(r"word/(document|header\d+|footer\d+)\.xml$")
@@ -425,4 +425,4 @@ def _keep_default_namespace(text, original):
     return text[:m.end()] + f' xmlns="{uri.group(1)}"' + text[m.end():]
 
 
-xml_parse, xml_write = _parse, _write   # also kronos_patch's: an XML part read and written back with its namespaces
+xml_parse, xml_write = _parse, _write   # also athena_patch's: an XML part read and written back with its namespaces

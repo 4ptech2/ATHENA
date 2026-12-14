@@ -1,4 +1,4 @@
-"""Item 5 Phase 3 (D79): KRONOS.exe's packaging, checked on any platform.
+"""Item 5 Phase 3 (D79): ATHENA.exe's packaging, checked on any platform.
 
 The exe itself is built and self-tested on Windows by .github/workflows/build-exe.yml. These tests protect what
 can be checked anywhere: the program finds its data files through compiler/resources.py (so it works from the
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPEC = ROOT / "packaging" / "kronos.spec"
+SPEC = ROOT / "packaging" / "athena.spec"
 GOOD = (ROOT / "vcl" / "examples" / "example1_rev3.vcl").read_text(encoding="utf-8")
 
 
@@ -66,12 +66,12 @@ class BuildTools(unittest.TestCase):
 
     def test_the_workflow_builds_on_windows_and_self_tests_the_exe(self):
         text = (ROOT / ".github" / "workflows" / "build-exe.yml").read_text(encoding="utf-8")
-        for words in ("windows-latest", "--require-hashes", "packaging/kronos.spec", "--self-test", "--log"):
+        for words in ("windows-latest", "--require-hashes", "packaging/athena.spec", "--self-test", "--log"):
             self.assertIn(words, text)
 
     def test_a_published_exe_can_be_checked_without_building_or_publishing(self):   # D84
         text = (ROOT / ".github" / "workflows" / "check-release-exe.yml").read_text(encoding="utf-8")
-        for words in ("windows-latest", "workflow_dispatch", "gh release download", "KRONOS.exe.sha256.txt",
+        for words in ("windows-latest", "workflow_dispatch", "gh release download", "ATHENA.exe.sha256.txt",
                       "Get-FileHash", "--self-test", "--log", "smoke: OK", "contents: read"):
             self.assertIn(words, text)
         for words in ("PyInstaller", "gh release create", "contents: write"):   # it only reads a release
@@ -82,17 +82,17 @@ class BuildTools(unittest.TestCase):
         text = (ROOT / ".github" / "workflows" / "build-exe.yml").read_text(encoding="utf-8")
         version = re.search(r"@anthropic-ai/claude-code@(\d+\.\d+\.\d+)", text)
         self.assertIsNotNone(version, "the Claude Code CLI must be pinned to one version")
-        for words in ("claude-check:", "tests.test_claude_process", "tests.test_claude_live", 'KRONOS_LIVE_CLAUDE: "1"',
+        for words in ("claude-check:", "tests.test_claude_process", "tests.test_claude_live", 'ATHENA_LIVE_CLAUDE: "1"',
                       "needs: [build, claude-check]"):
             self.assertIn(words, text)
         self.assertNotIn("codex", text.lower().replace("as d80 did for codex", ""))   # no Codex left in the build
-        self.assertIn(f"Claude Code CLI {version[1]}", (ROOT / "compiler" / "kronos_ai.py").read_text(encoding="utf-8"))
+        self.assertIn(f"Claude Code CLI {version[1]}", (ROOT / "compiler" / "athena_ai.py").read_text(encoding="utf-8"))
         # the adapter names the version it was checked with
 
 
 class Frozen(unittest.TestCase):
     def test_the_data_files_come_from_the_unpacking_folder(self):
-        """With sys._MEIPASS set (as in KRONOS.exe), the grammar, ForgeLib and the prompt are read from there."""
+        """With sys._MEIPASS set (as in ATHENA.exe), the grammar, ForgeLib and the prompt are read from there."""
         unpacked = Path(tempfile.mkdtemp())
         for name in spec_files():
             if (ROOT / name).is_dir():   # data/templates (D118): copied as it is
@@ -104,11 +104,11 @@ class Frozen(unittest.TestCase):
             (unpacked / name).write_text("' UNPACKED COPY\n" + text if name.endswith(".bas") else text,
                                          encoding="utf-8")
         code = (f"import sys; sys._MEIPASS = {str(unpacked)!r}; sys.path.insert(0, {str(ROOT / 'compiler')!r}); "
-                "import resources, kronos_engine, vcl_codegen, vcl_parse, vcl_template; "
-                "print(resources.FROZEN, resources.ROOT == kronos_engine.ROOT); "
+                "import resources, athena_engine, vcl_codegen, vcl_parse, vcl_template; "
+                "print(resources.FROZEN, resources.ROOT == athena_engine.ROOT); "
                 "print(vcl_parse.GRAMMAR.parent.parent, vcl_codegen.FORGELIB.parent.parent, "
-                "kronos_engine.PROMPT.parent.parent, vcl_template.TEMPLATES.parent.parent); "
-                f"p = kronos_engine.prove(open({str(ROOT / 'vcl' / 'examples' / 'example1_rev3.vcl')!r}).read()); "
+                "athena_engine.PROMPT.parent.parent, vcl_template.TEMPLATES.parent.parent); "
+                f"p = athena_engine.prove(open({str(ROOT / 'vcl' / 'examples' / 'example1_rev3.vcl')!r}).read()); "
                 "print(p.ok, p.module.count('UNPACKED COPY'))")
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)

@@ -1365,7 +1365,7 @@ class TaskChecker:
                 self.error(coded(f"TEST reads {test.read}, but no FIXTURE line builds it", "V343"))
             if not self.in_build and not getattr(self, "offline_noted", False):
                 self.offline_noted = True
-                self.warning(coded("KRONOS Offline only: a TEST reads a second workbook (read=), so no macro is made "
+                self.warning(coded("ATHENA Offline only: a TEST reads a second workbook (read=), so no macro is made "
                                    "for this spec until macros may open a second workbook (D36, D114)", "V344"))
         if len(test.args) == len(spec.args) and sheets is not None:
             for i, (decl, value) in enumerate(zip(spec.args, test.args)):

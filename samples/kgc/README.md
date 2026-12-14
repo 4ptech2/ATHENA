@@ -1,11 +1,11 @@
 # KGC samples (real documents, published by Boss on 20 Nov 2026)
 
-These are **real KGC Engineering Projects documents**, the ones KRONOS is to learn to fill
+These are **real KGC Engineering Projects documents**, the ones ATHENA is to learn to fill
 (`docs/kgc-documents-plan.md`). Boss shared them as safe samples he has permission for, and on 20 Nov 2026 asked that
 they be saved in this public repo (D105, D106). They are the one exception to the repo's synthetic-only rule.
 
 **Rules (D105):**
-- Nothing in tests, specs, FIXTUREs, the corpus (`data/`) or KRONOS's code reads these files. Tests use invented
+- Nothing in tests, specs, FIXTUREs, the corpus (`data/`) or ATHENA's code reads these files. Tests use invented
   look-alikes in `data/templates/` (Phase 2 of the plan). `tests/test_samples.py` checks both rules.
 - No other real file joins this folder without a new decision from Boss.
 - The files are kept exactly as Boss gave them (`Samples.rar`); the SHA-256 below proves it.
