@@ -12,8 +12,9 @@ this repo at one commit, using only Python's standard library:
                       copy ignore PYTHONPATH, PYTHONHOME, the registry and any other Python on the computer
   athena/tesseract/   tesseract.exe and only the DLLs it loads (found by reading the programs' import tables), with
                       the eng, hin and osd data and the configs the reader's word table needs
-  athena/app/         this repo's compiler/, reader/, vcl/, vba/ForgeLib.bas and the data files they read, exactly as
-                      committed (git archive): never samples/, tests/, docs/, data/verified or data/eval
+  athena/app/         this repo's compiler/, reader/, vcl/, blueforce/ (the start module BlueForce's launcher loads,
+                      KB-2), vba/ForgeLib.bas and the data files they read, exactly as committed (git archive): never
+                      samples/, tests/, docs/, data/verified or data/eval
   athena/licences/    the licence texts, and NOTICE.txt, which says where each one came from
   athena/MANIFEST.json  the commit, the API, the versions, what the copy still needs from Windows, and every
                       file's path, size and SHA-256
@@ -57,7 +58,8 @@ PTH = ("Lib", r"Lib\site-packages", "DLLs", r"..\app\reader", r"..\app\compiler"
 LANGUAGES = ("eng", "hin", "osd")   # the reader's eng+hin, and osd for turning a page the right way up
 TESSDATA_FOLDERS = ("configs", "tessconfigs")   # the reader asks for the word table, configs/tsv
 
-APP_PATHS = ("compiler", "reader", "vcl", "vba/ForgeLib.bas", "data/library.json", "data/domain", "data/templates")
+APP_PATHS = ("compiler", "reader", "vcl", "blueforce", "vba/ForgeLib.bas", "data/library.json", "data/domain",
+             "data/templates")
 NEVER = ("samples/", "tests/", "docs/", "data/verified/", "data/eval/", "data/repair/", "data/results/", "dist/",
          "build/", "web/", "packaging/", "train/", "app/", "specs/")
 

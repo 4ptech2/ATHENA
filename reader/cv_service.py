@@ -1,9 +1,11 @@
 """The CV reader as a small service on the same PC as BlueForce (D153, docs/cv-reader-service.md).
 
     python reader/cv_service.py --data DIR [--root FOLDER ...] [--port 5185] [--allow-origin URL ...]
-                                [--token-file FILE] [--lang eng+hin] [--second auto|on|off]
+                                [--token-file FILE] [--lang eng+hin] [--second auto|on|off] [--parent-pid PID]
 
-    GET  /health   {"ok": true, "api": 3, "engine": "ATHENA CV reader", "ocr": [...], "busy": false}
+    GET  /health   {"ok": true, "api": 4, "engine": "ATHENA CV reader", "ocr": [...], "busy": false,
+                    "fill": ["xlsx", "docx"], "commit": "<the code's git commit>" | null,
+                    "abilities": ["cv-reading", "copies"], "pid": <this process>}     (commit, abilities, pid: D182)
     POST /read     {"worker": "<id>", "files": [{"path": "<a file under a --root>", "kind": "cv" | "other"},
                                                 {"name": "cv.pdf", "data": "<base64>", "kind": "cv"}],
                     "known": {"dateOfBirth": "1991-03-05", "aadhaarLast4": "0124"}}     ("known": optional, API 3)
@@ -26,7 +28,8 @@ It listens on 127.0.0.1 only: nothing on the network can reach it. A request mus
 must come from an --allow-origin, and with --token-file every request carries the token as X-Reader-Token. Files are
 taken from under a --root only. A sent file is written to DIR/uploads only while it is read, and deleted then. What is
 kept (the masked text in DIR/text, the checked answers) has every identity number cut to its last four characters
-before it is written. DIR must be outside this repo. One file is read at a time; /health answers meanwhile.
+before it is written. DIR must be outside this repo. One file is read at a time; /health answers meanwhile. With --parent-pid (BlueForce's
+launcher, KB-2, D182) the service stops by itself once that program has ended, even when it was killed outright.
 """
 import argparse
 import base64
@@ -34,8 +37,10 @@ import binascii
 import datetime as dt
 import hmac
 import json
+import os
 import re
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -69,6 +74,26 @@ KINDS = ("cv", "other")
 KEPT_FROM_CHECK = ("saved", "mobile", "checked", "start", "startMobile", "fields", "athenaChecked")
 MAX_KNOWN = 10         # entries in a request's "known"
 MAX_KNOWN_TEXT = 40    # characters in each of its values
+COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")   # a git commit: SHA-1, or SHA-256 in a SHA-256 repository
+
+
+def commit():
+    """The commit of the code this process runs, for /health (D182): athena\\MANIFEST.json's in ATHENA's private runtime
+    (KB-1, D180); else git's HEAD when this code is the top folder of a git checkout and git answers within 2 s; else
+    None. It never raises: /health answers whatever this finds."""
+    repo = cv_read.REPO
+    try:
+        if cv_text.runtime_folder(repo.parent):
+            value = json.loads((repo.parent / "MANIFEST.json").read_text(encoding="utf-8")).get("commit")
+        else:
+            done = subprocess.run(["git", "-C", str(repo), "rev-parse", "--show-toplevel", "HEAD"], capture_output=True,
+                                  encoding="utf-8", errors="replace", timeout=2,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            lines = done.stdout.splitlines() if done.returncode == 0 else []
+            value = lines[1].strip() if len(lines) == 2 and os.path.samefile(lines[0], repo) else None
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return None
+    return value if isinstance(value, str) and COMMIT.fullmatch(value) else None
 
 
 def _validate_checked(checked):
@@ -135,11 +160,15 @@ class Reader:
         self.roots = [Path(root).resolve() for root in roots]
         self.exe, self.lang, self.rapid, self.max_pages = exe, lang, rapid, max_pages
         self.lock = threading.Lock()
+        self.commit = commit()   # the code this process loaded: worked out once
 
     def health(self):
         ocr = (["Tesseract", "RapidOCR"] if self.rapid else ["Tesseract"]) if self.exe else []
+        # abilities (D182): only what this copy can do, so BlueForce shows only that. Planned: "documents" (KB-4) and
+        # "macro" (KB-3), added when they are built.
         return {"ok": True, "api": API, "engine": cv_read.ENGINE, "ocr": ocr, "busy": self.lock.locked(),
-                "fill": ["xlsx", "docx"] if athena_fill else []}
+                "fill": ["xlsx", "docx"] if athena_fill else [], "commit": self.commit,
+                "abilities": ["cv-reading", "copies"] if athena_fill else ["cv-reading"], "pid": os.getpid()}
 
     def _filled(self, make, body):
         if not athena_fill:
@@ -368,6 +397,69 @@ def handler(reader, origins=(), token=None, log=True):
     return Handler
 
 
+def launcher(pid):
+    """Waits on the program that started this service, BlueForce's launcher (--parent-pid, D182), so that ATHENA never
+    outlives it, even when it was killed outright and ran no exit handler. Gives a function that returns once that
+    program has ended, or None when it has ended already. On Windows it waits on a handle to the program, opened now,
+    after checking that the program with that number began before this one, so a number Windows has since given to a
+    newer program is never taken for the launcher. Elsewhere this process's parent changes when the launcher ends."""
+    if sys.platform == "win32":
+        return _windows_launcher(pid)
+    if os.getppid() == pid:
+        def parent_gone():
+            while os.getppid() == pid:
+                time.sleep(1)
+        return parent_gone
+    if not _running(pid):   # not this process's parent: asked by its number
+        return None
+
+    def gone():
+        while _running(pid):
+            time.sleep(1)
+    return gone
+
+
+def _running(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:   # someone else's program: still running
+        return True
+    return True
+
+
+def _windows_launcher(pid):
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+
+    def began(handle):   # when the program started, in 100 ns steps; None when Windows does not say
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not kernel32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            return None
+        return times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
+
+    synchronize, query_limited, no_such_program, infinite = 0x00100000, 0x1000, 87, 0xFFFFFFFF
+    handle = kernel32.OpenProcess(synchronize | query_limited, False, pid)
+    if not handle:
+        if ctypes.get_last_error() == no_such_program:
+            return None
+        sys.stderr.write("The program that started the CV reader can't be watched: it runs until it is stopped.\n")
+        return threading.Event().wait   # never returns
+    theirs, ours = began(handle), began(kernel32.GetCurrentProcess())
+    if (theirs is not None and ours is not None and theirs > ours) or kernel32.WaitForSingleObject(handle, 0) == 0:
+        return None   # that number now names a newer program, or the launcher has ended
+    return lambda: kernel32.WaitForSingleObject(handle, infinite)
+
+
 def serve(reader, port=PORT, origins=(), token=None, log=True):
     """The server, listening on 127.0.0.1 (port 0: any free port); call serve_forever() on it."""
     server = ThreadingHTTPServer(("127.0.0.1", port), handler(reader, origins, token, log))
@@ -388,7 +480,17 @@ def main(argv=None):
     parser.add_argument("--max-pages", type=int, default=cv_text.MAX_PAGES)
     parser.add_argument("--second", choices=("auto", "on", "off"), default="auto",
                         help="RapidOCR beside Tesseract: when installed (auto), required (on) or never (off)")
+    parser.add_argument("--parent-pid", type=int, help="the program that started this service (BlueForce's launcher): "
+                        "the service stops once it has ended (D182)")
     args = parser.parse_args(argv)
+    waiting = None
+    if args.parent_pid is not None:
+        if args.parent_pid <= 0:
+            parser.error("--parent-pid is a process number above 0")
+        waiting = launcher(args.parent_pid)
+        if waiting is None:
+            print("The program that started the CV reader has already ended, so it does not start.", file=sys.stderr)
+            return 1
     token = None
     if args.token_file:
         token = Path(args.token_file).read_text(encoding="utf-8").strip()
@@ -408,6 +510,13 @@ def main(argv=None):
         return 1
     print(f"The CV reader is listening on http://127.0.0.1:{server.server_address[1]}/ (this PC only). "
           "Press Ctrl+C to stop it.", flush=True)
+    if waiting:
+        def stop_with_the_launcher():
+            waiting()
+            print("The program that started the CV reader has ended, so the CV reader stops.", file=sys.stderr,
+                  flush=True)
+            server.shutdown()
+        threading.Thread(target=stop_with_the_launcher, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

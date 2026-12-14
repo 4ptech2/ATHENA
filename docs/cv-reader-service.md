@@ -65,8 +65,18 @@ answers to score or to train on (KR-4).
 The service listens on `127.0.0.1` only (default port 5185): nothing on the network can reach it, so call it from
 BlueForce's server on the same PC, never from client PCs. All bodies are JSON, UTF-8.
 
-`GET /health` → `200 {"ok": true, "api": 3, "engine": "ATHENA CV reader", "ocr": ["Tesseract", "RapidOCR"], "busy": false,
-"fill": ["xlsx", "docx"]}` (`fill` is empty when this PC cannot make the files; `/read` works the same either way).
+`GET /health` → `200 {"ok": true, "api": 4, "engine": "ATHENA CV reader", "ocr": ["Tesseract", "RapidOCR"], "busy": false,
+"fill": ["xlsx", "docx"], "commit": "<40 hex characters>", "abilities": ["cv-reading", "copies"], "pid": 4321}`
+(`fill` is empty when this PC cannot make the files; `/read` works the same either way). Since D182 it also says what this
+ATHENA is: `commit`, the git commit of its code (from `athena\MANIFEST.json` inside BlueForce, from git in a checkout, else
+`null`); `abilities`, what this copy can do (`cv-reading`, and `copies` only when it can make the Excel and Word files; planned:
+`documents` in KB-4 and `macro` in KB-3, added when built); and `pid`, its own process. The fields were added and nothing
+changed, so the API stays 4.
+
+**Started by BlueForce (KB-2, D182).** Inside BlueForce, the launcher starts the service with `blueforce/athena_start.mjs`
+(`docs/athena-component.md`, "How BlueForce starts it"): a fresh key at every start through `--token-file`, and `--parent-pid`,
+the launcher's own process. With `--parent-pid` the service stops by itself once that program has ended, even when it was killed
+outright and ran no exit handler, and it does not start when that program has already ended.
 
 `POST /read`
 

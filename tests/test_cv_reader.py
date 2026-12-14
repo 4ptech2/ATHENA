@@ -9,6 +9,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -1181,6 +1182,59 @@ class Service(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual((answer["ok"], answer["api"], answer["engine"], answer["fill"]),
                          (True, 4, "ATHENA CV reader", ["xlsx", "docx"]))
+        # D182: what this ATHENA is, so BlueForce shows only what it can do and stops only the process ATHENA names
+        self.assertEqual((answer["abilities"], answer["pid"]), (["cv-reading", "copies"], os.getpid()))
+        self.assertTrue(answer["commit"] is None or re.fullmatch(r"[0-9a-f]{40}([0-9a-f]{24})?", answer["commit"]))
+
+    def test_health_names_the_commit_of_a_checkout(self):   # D182
+        import subprocess
+        if cv_text.runtime_folder(cv_read.REPO.parent):
+            self.skipTest("run from ATHENA's private runtime: test_health_takes_the_runtime_s_commit covers it")
+        try:
+            done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--show-toplevel", "HEAD"], capture_output=True,
+                                  text=True, timeout=30)
+        except OSError:
+            self.skipTest("git is not installed")
+        lines = done.stdout.split()
+        if done.returncode or len(lines) != 2 or not os.path.samefile(lines[0], ROOT):
+            self.skipTest("this copy of the repo is not a git checkout of its own")
+        self.assertEqual(self.call("GET", "/health")[1]["commit"], lines[1])
+
+    def test_health_takes_the_runtime_s_commit(self):   # D182: athena\MANIFEST.json, written by KB-1's builder
+        from unittest.mock import patch
+        athena = self.folder / "athena"
+        (athena / "app").mkdir(parents=True)
+        made = "0123456789abcdef" * 2 + "01234567"
+        for value, expected in ((made, made), (made.upper(), None), (made[:39], None), ("C:\\a\\folder", None),
+                                (None, None), (40, None)):
+            (athena / "MANIFEST.json").write_text(json.dumps({"component": "ATHENA", "commit": value}), encoding="utf-8")
+            with patch.object(cv_read, "REPO", athena / "app"):
+                self.assertEqual(self.cv_service.Reader(self.folder / "data").health()["commit"], expected, value)
+
+    def test_health_answers_when_git_cannot_say(self):   # D182: the commit never fails /health
+        import subprocess
+        from unittest.mock import patch
+        checkout = self.folder / "checkout"
+        checkout.mkdir()
+        made = "fedcba9876543210" * 4
+        with patch.object(cv_read, "REPO", checkout):
+            for failure in (FileNotFoundError("git"), PermissionError("git"), subprocess.TimeoutExpired("git", 2),
+                            subprocess.CompletedProcess([], 128, "", "fatal: not a git repository"),
+                            subprocess.CompletedProcess([], 0, f"{self.folder}\n{made}\n", ""),   # another work tree's
+                            subprocess.CompletedProcess([], 0, f"{checkout}\nHEAD\n", "")):   # no commit yet
+                run = patch.object(self.cv_service.subprocess, "run",
+                                   **({"side_effect": failure} if isinstance(failure, Exception) else {"return_value": failure}))
+                with run:
+                    self.assertIsNone(self.cv_service.commit(), failure)
+            with patch.object(self.cv_service.subprocess, "run",
+                              return_value=subprocess.CompletedProcess([], 0, f"{checkout}\n{made}\n", "")):
+                self.assertEqual(self.cv_service.commit(), made)
+            self.server.shutdown()
+            self.server.server_close()
+            with patch.object(self.cv_service.subprocess, "run", side_effect=FileNotFoundError("git")):
+                self.start()
+        status, answer, _ = self.call("GET", "/health")
+        self.assertEqual((status, answer["commit"], answer["api"]), (200, None, 4))
 
     def test_read_a_file_by_path_gives_blueforce_s_shape(self):
         status, answer, _ = self.call("POST", "/read", {"worker": "w1", "files": [{"path": "w1/cv.txt"}]})
@@ -1378,6 +1432,125 @@ class Service(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.cv_service.Reader(ROOT / "reader" / "service-data")
         self.assertFalse((ROOT / "reader" / "service-data").exists())
+
+
+def free_port():
+    import socket
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def ended(pid):
+    """True once process `pid` has ended; one that ended and waits for its parent to collect it counts as ended."""
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.c_ulong)
+        kernel32.WaitForSingleObject.restype = ctypes.c_ulong
+        kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
+        handle = kernel32.OpenProcess(0x00100000, False, pid)   # SYNCHRONIZE
+        if not handle:
+            return True
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == 0
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+    except (OSError, IndexError):
+        return False
+
+
+class StopsWithItsLauncher(unittest.TestCase):
+    """D182: started with --parent-pid, the service stops by itself once the program that started it has ended, even when
+    that program was killed outright and ran no exit handler (BlueForce's launcher, KB-2)."""
+
+    SERVICE = ROOT / "reader" / "cv_service.py"
+
+    def setUp(self):
+        import shutil
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
+
+    @staticmethod
+    def health(port):
+        import http.client
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            connection.request("GET", "/health")
+            answer = connection.getresponse()
+            return answer.status, json.loads(answer.read())
+        finally:
+            connection.close()
+
+    @staticmethod
+    def stop(pid):   # only after a failure: the service a test started must not outlive it
+        import signal
+        if not ended(pid):
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGTERM)   # on Windows: TerminateProcess
+
+    def test_it_stops_when_its_launcher_is_killed(self):
+        import subprocess
+        import time
+        port, log = free_port(), self.folder / "service.log"
+        launcher = self.folder / "launcher.py"   # starts the service as BlueForce's launcher does, then waits
+        launcher.write_text("import os, subprocess, sys, time\n"
+                            "with open(sys.argv[2], 'ab') as log:\n"
+                            "    subprocess.Popen([sys.executable, '-I', '-B', sys.argv[1], '--data', sys.argv[3],\n"
+                            "                      '--port', sys.argv[4], '--parent-pid', str(os.getpid())],\n"
+                            "                     stdout=log, stderr=log)\n"
+                            "time.sleep(600)\n", encoding="utf-8")
+        running = subprocess.Popen([sys.executable, "-I", "-B", str(launcher), str(self.SERVICE), str(log),
+                                    str(self.folder / "data"), str(port)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(running.wait)
+        self.addCleanup(running.kill)
+        pid, deadline = None, time.monotonic() + 60
+        while pid is None and time.monotonic() < deadline:
+            try:
+                pid = self.health(port)[1]["pid"]
+            except (OSError, ValueError, KeyError):
+                time.sleep(0.2)
+        self.assertIsNotNone(pid, "the service did not answer")
+        self.addCleanup(self.stop, pid)
+        self.assertFalse(ended(pid))
+        running.kill()   # killed outright: none of its exit handlers runs
+        running.wait()
+        deadline = time.monotonic() + 30
+        while not ended(pid) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertTrue(ended(pid), "the service outlived the program that started it")
+        with self.assertRaises(OSError):
+            self.health(port)
+        self.assertIn("has ended, so the CV reader stops", log.read_text(encoding="utf-8", errors="replace"))
+
+    def test_it_does_not_start_when_its_launcher_has_already_ended(self):
+        import subprocess
+        gone = subprocess.Popen([sys.executable, "-c", "pass"])
+        gone.wait()
+        log = self.folder / "service.log"
+        with log.open("wb") as out:
+            done = subprocess.run([sys.executable, "-I", "-B", str(self.SERVICE), "--data", str(self.folder / "data"),
+                                   "--port", str(free_port()), "--parent-pid", str(gone.pid)],
+                                  stdout=out, stderr=out, timeout=60)
+        self.assertEqual(done.returncode, 1, log.read_text(encoding="utf-8", errors="replace"))
+        self.assertIn("has already ended, so it does not start", log.read_text(encoding="utf-8", errors="replace"))
+        self.assertFalse((self.folder / "data").exists())   # stopped before it made anything
+
+    def test_a_process_number_is_above_0(self):
+        import cv_service
+        for wrong in ("0", "-5", "x"):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                cv_service.main(["--data", str(self.folder / "data"), "--parent-pid", wrong])
+        self.assertFalse((self.folder / "data").exists())
 
 
 def bf_cv_spec():

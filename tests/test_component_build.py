@@ -247,12 +247,14 @@ class Build(unittest.TestCase):
     def test_the_app_is_the_commit_and_nothing_private(self):
         manifest = self.build()
         app = sorted(e["path"][len("app/"):] for e in manifest["entries"] if e["path"].startswith("app/"))
-        allowed = ("compiler/", "reader/", "vcl/", "vba/ForgeLib.bas", "data/library.json", "data/domain/", "data/templates/")
+        allowed = ("compiler/", "reader/", "vcl/", "blueforce/", "vba/ForgeLib.bas", "data/library.json", "data/domain/",
+                   "data/templates/")
         self.assertEqual([p for p in app if not p.startswith(allowed)], [])
         for never in ("samples/", "tests/", "docs/", "data/verified", "data/eval", "__pycache__"):
             self.assertEqual([p for p in app if never in p], [], never)
         for needed in ("reader/cv_service.py", "reader/cv_text.py", "compiler/athena_fill.py", "compiler/resources.py",
-                       "vcl/grammar.lark", "vcl/semantics.py", "data/templates/bf_cv_template.docx"):
+                       "vcl/grammar.lark", "vcl/semantics.py", "data/templates/bf_cv_template.docx",
+                       "blueforce/athena_start.mjs"):   # the start module BlueForce's launcher loads (KB-2, D182)
             self.assertIn(needed, app)
         for name in ("reader/cv_service.py", "data/templates/bf_cv_template.docx"):
             committed = subprocess.run(["git", "-C", str(ROOT), "show", f"HEAD:{name}"], capture_output=True).stdout
