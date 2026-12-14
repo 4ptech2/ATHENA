@@ -16,8 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "reader"))
 
-try:
+try:   # doc_files needs pypdfium2 as well as openpyxl; a machine without them skips these tests
     import openpyxl
+    import pypdfium2  # noqa: F401
 except ImportError:   # pragma: no cover
     openpyxl = None
 
