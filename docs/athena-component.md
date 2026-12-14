@@ -152,7 +152,7 @@ the planned calls get their exact shapes, and this table its **built** mark, in 
 | `POST /fill/docx` | Excel and Word copies | built | Makes a Word copy of the BF CV in memory |
 | `GET /documents` | worker documents | planned, KB-4 | One worker's filed documents by kind (ID proof, CV, Bank, Certificates, Other), from DS-4's `documents.json` |
 | `GET /documents/file` | worker documents | planned, KB-4 | One filed document's bytes, only from under the filed folder |
-| `POST /macro` | macro maker | planned, KB-3 | One call of the macro maker's wizard (`compiler/athena_web.py`, the bridge ATHENA Offline's page uses), run by the private Python instead of the browser's |
+| `POST /macro` | macro maker | planned, KB-3 | One call of the macro maker's wizard (`compiler/athena_web.py`, the bridge ATHENA Offline's page uses), run by the private Python instead of the browser's; its actions include `suggest` (D183) |
 
 `/health` also lists ATHENA's commit (`commit`), which abilities this copy has (`abilities`: `cv-reading`, and `copies` only when
 it can make the files; `documents` in KB-4 and `macro` in KB-3, when they are built) and its own process (`pid`), so BlueForce
@@ -167,5 +167,10 @@ into an AI chat and takes the answer pasted back, as ATHENA Offline does. Which 
 
 - ATHENA.exe and ATHENA Offline are no longer handed to users; their remaining parts (Offline version 9's corpus suggestion and Help)
   are built into BlueForce's ATHENA menu (KB-3). Boss's own PC keeps the ATHENA launcher for building and testing.
+  **Both parts are ready for the menu (D183).** Help is plain HTML in `web/index.html`, opened from the top bar's right end,
+  so it opens before Python has started. Suggest for the corpus is the wizard's `suggest` action (`compiler/athena_wizard.py`,
+  through `athena_web.wizard_call`), plain Python that needs no browser, so `POST /macro` can call it as it is: only for a
+  person's PROVEN request, only with the "invented data only" tick, and it returns one file for the person to download and
+  give Claude Code. Nothing goes into `data/`; the candidate folder it writes is in ATHENA's own data folder.
 - The 13 December installer choice "ATHENA can also be opened on its own" is replaced by "inside BlueForce only".
 - The deployment handoff's K-1 to K-4 become KB-0 to KB-2, all Claude's.

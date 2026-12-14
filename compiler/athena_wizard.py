@@ -16,6 +16,7 @@ would wait for Claude Code.
     wizard.send_problems(id)                # a recipe from a file that isn't proven goes to the AI with its problems
     wizard.meaning_message(id)              # the meaning check to copy (D176): ATHENA.exe's message to Claude Code
     wizard.meaning(id, answer)              # the AI's pasted verdict: MATCH or MISMATCH with reasons, advice only
+    wizard.suggest(id, invented=True)       # Suggest for the corpus (D183): one file to give Claude Code
     wizard.save(id, values)                 # the .bas, the practice run, the import steps
     wizard.view(id)                         # what the page shows
 
@@ -23,6 +24,7 @@ Each call returns plain data. The page keeps the actions it made, so that after 
 Python) restore() rebuilds every run from them.
 """
 import datetime as dt
+import json
 import sys
 from pathlib import Path
 
@@ -31,10 +33,16 @@ import athena_engine as engine  # noqa: E402
 from athena_ai import AiError, render  # noqa: E402
 from athena_recipes import title_of  # noqa: E402
 from vcl_codegen import CompileError, starter_value  # noqa: E402
+from vcl_corpus import PLAIN_TEXT, plain_text  # noqa: E402
 
 WAITING = "waiting for the AI's reply"
 MIN_REQUEST = 20   # characters, as ATHENA.exe asks (app/athena_controller.py)
 BOOK_HEADING = "The workbook it will run on (ATHENA read it; the data is mine):"
+# Suggest for the corpus (D183): the files of ATHENA.exe's candidate folder (vcl_corpus.make_candidate), as one file
+CANDIDATE_FILES = ("task.txt", "spec.vcl", "meta.json")
+CANDIDATE_WHAT = ("A corpus candidate from ATHENA (D78, D183): the request, its proven recipe and the checks' results, "
+                  "the files ATHENA.exe keeps in corpus_candidates/<run>/, for Claude Code to add with vclc corpus-add.")
+UNTICKED = "Tick that this request, and any workbook it describes, use invented data only."
 
 
 class WizardError(Exception):
@@ -234,6 +242,49 @@ class Wizard:
         agrees, words, details = engine.practice_verdict(problems, pasted, PRACTICE_ADVICE)
         return {"agrees": agrees, "words": words, "details": details}
 
+    # ---------- suggest for the corpus (D183; ATHENA.exe's since D78) ----------
+
+    def _suggestable(self, id):
+        run = self._run(id)
+        if id in self.from_files:
+            raise WizardError("A recipe from a file or from ATHENA's library has no request of yours to go with it, so it "
+                              "can't be suggested for the corpus.")
+        if run.status != "proven" or run.proven() is None:
+            raise WizardError("Only a PROVEN recipe can be suggested for the corpus.")
+        return run
+
+    @staticmethod
+    def _refused(run):
+        """The corpus's refusal of the run's request in plain words, the gate's own (vcl_corpus.plain_text), or ""."""
+        if plain_text(run.candidate_request().strip()):
+            return ""
+        return engine.not_suggested([f"{run.name}: task.txt {PLAIN_TEXT}"])
+
+    def suggest(self, id, invented=False):
+        """The proven recipe offered for the corpus, as ATHENA.exe's Suggest for the corpus makes it (Run.suggest: the
+        gates of `vclc corpus-add`, with the tests' strength measured), packed into one file for the person to download
+        and give Claude Code: {"name": "ATHENA candidate <run>.json", "text": the file, "request": its request}. Only
+        once the person has ticked that the request, and any workbook it describes, use invented data only (invented is
+        True: the repo is public, D70); never for a recipe from a file or the library, which has no request of the
+        person's. The request is kept as the AI saw it, with any workbook description (Boss, 14 Dec 2026). Asking
+        again gives the same file. Nothing goes into the repo's data/."""
+        run = self._suggestable(id)
+        refused = self._refused(run)
+        if refused:   # the corpus's own rule for the request, before the slow part (measuring the tests)
+            raise WizardError(refused)
+        if invented is not True:
+            raise WizardError(UNTICKED)
+        folder, problems = run.suggest()
+        if problems and not (problems == [f"{folder.name}: already suggested"] and folder.is_dir()):
+            raise WizardError(engine.not_suggested(problems))
+        files = {name: (folder / name).read_text(encoding="utf-8") for name in CANDIDATE_FILES}
+        candidate = {"what": CANDIDATE_WHAT, "run": folder.name, "invented_data_only": True, "files": files,
+                     "tests": [{"checks": row["checks"], "passed": row["passed"]}
+                               for row in engine.test_rows(run.proven().proof)],
+                     "mutation": json.loads(files["meta.json"])["mutation"]}
+        return {"name": f"ATHENA candidate {folder.name}.json", "request": files["task.txt"].rstrip("\n"),
+                "text": json.dumps(candidate, indent=1, ensure_ascii=True) + "\n"}
+
     # ---------- what the page shows ----------
 
     def view(self, id):
@@ -252,6 +303,11 @@ class Wizard:
                              "proven": a.proof is not None and a.proof.ok} for a in run.attempts],
                "best": None, "starter": None, "meaning": run.shown_meaning(),
                "can_check_meaning": id not in self.from_files and run.status == "proven" and run.proven() is not None}
+        # Suggest for the corpus (D183): the same runs as the meaning check, the request exactly as it would go in, and
+        # what the corpus would say of it, at once (its gate would say it only after measuring the tests)
+        out["can_suggest"] = out["can_check_meaning"]
+        out["suggest_request"] = run.candidate_request().strip() if out["can_suggest"] else ""
+        out["suggest_refused"] = self._refused(run) if out["can_suggest"] else ""
         if proof is not None:
             out["best"] = {"number": best.number, "proven": proof.ok, "kind": proof.kind, "name": proof.name,
                            "title": title_of(proof.spec), "spec": proof.spec, "summary": engine.summary(proof),

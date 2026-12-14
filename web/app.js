@@ -154,6 +154,7 @@
     messages: {},       // id -> {orchestrator, instructions}: the texts to copy, fetched while the click can wait
     meanings: {},       // "id:attempt" -> the meaning check's text to copy (D176), fetched the same way
     saved: {},          // id -> {saved, pasted, result}: the last save, its practice-run paste and check (D177)
+    suggested: {},      // id -> {ticked, got}: Suggest for the corpus, its tick and the file made (D183)
     ticks: {},          // id -> the assumptions are ticked
     actions: [],        // what this page asked the wizard to do, to rebuild it after Cancel
     copy: null,         // the changed workbook ready to download
@@ -807,6 +808,7 @@
       card.appendChild(el('details', { class: 'more' }, [el('summary', {}, 'Show the recipe (advanced)'),
         el('pre', { class: 'recipe-text' }, best.spec)]))
       if (view.can_check_meaning) meaningPanel(card, id, view)
+      if (view.can_suggest) suggestPanel(card, id, view)
     } else if (view.note) {
       card.appendChild(el('p', { class: 'details' }, view.note))
     }
@@ -890,6 +892,55 @@
     card.appendChild(el('label', { class: 'label', for: answer.id }, 'Paste the AI\'s whole answer'))
     card.appendChild(answer)
     card.appendChild(el('div', { class: 'buttons' }, read))
+  }
+
+  // Suggest for the corpus (D183): what ATHENA.exe keeps in its candidate folder (D78), as one file to download and give
+  // Claude Code. Only a person's PROVEN request, only once they tick that it uses invented data only (the repo is
+  // public), and nothing goes into data/ from here. The request is shown first, exactly as it goes into the file.
+  function suggestPanel(card, id, view) {
+    const kept = state.suggested[id] || (state.suggested[id] = { ticked: false, got: null })
+    card.appendChild(el('h2', {}, 'Suggest it for the corpus (optional)'))
+    card.appendChild(el('p', { class: 'details' }, 'Offer this request and its proven recipe as a training example for ' +
+      'ATHENA\'s own AI. ATHENA puts them in one file, with the test results, for you to download and give to Claude ' +
+      'Code. This page adds nothing anywhere itself. The file holds the request exactly as it is here:'))
+    card.appendChild(el('pre', { class: 'suggest-request', id: `suggest-request-${id}`, tabindex: '0',
+      'aria-label': 'The request as it goes into the file' }, view.suggest_request))
+    if (view.suggest_refused) {   // the corpus's own rule, said before anything is measured
+      card.appendChild(el('p', { class: 'note suggest-refused', id: `suggest-refused-${id}` }, `${view.suggest_refused}. ` +
+        'A workbook\'s description often makes a request too long.'))
+      return
+    }
+    const tick = el('input', { type: 'checkbox', id: `suggest-tick-${id}` })
+    tick.checked = kept.ticked
+    const get = el('button', { type: 'button', class: 'suggest', id: `suggest-${id}` }, 'Download the file for Claude Code')
+    get.disabled = !kept.ticked
+    const note = el('p', { class: 'note', id: `suggest-note-${id}`, hidden: 'hidden' })
+    const done = (got) => `Downloaded ${got.name}. Give it to Claude Code, which can add it to the training examples.`
+    tick.addEventListener('change', () => {
+      kept.ticked = tick.checked
+      get.disabled = !tick.checked
+    })
+    get.addEventListener('click', async () => {
+      if (!tick.checked) return
+      say(note.id, '')
+      try {
+        if (!kept.got) {   // measuring the tests' strength takes a while; Cancel stops it
+          kept.got = (await wizard('suggest', id, [true], 'Measuring how strong the tests are (this can take a minute)')).suggestion
+        }
+        download(kept.got.text, kept.got.name, 'application/json')
+        if ($(note.id)) say(note.id, done(kept.got))
+      } catch (problem) {
+        if ($(note.id)) say(note.id, problemText(problem))   // the card may have been drawn again (Cancel)
+      }
+    })
+    card.appendChild(el('label', { class: 'checkline', for: tick.id }, [tick,
+      'This request, and any workbook it describes, use invented data only']))
+    card.appendChild(el('div', { class: 'buttons' }, get))
+    if (kept.got) {   // drawn again: say what was done
+      note.textContent = done(kept.got)
+      note.hidden = false
+    }
+    card.appendChild(note)
   }
 
   // ---------- 4 Save ----------
@@ -1376,6 +1427,7 @@
     state.messages = {}
     state.meanings = {}
     state.saved = {}
+    state.suggested = {}
     state.copy = null
     state.readBook = null
     state.templates = {}
@@ -1447,6 +1499,39 @@
     })
   }
 
+  // ---------- Help (D183) ----------
+
+  // The panel is plain HTML in index.html, so it opens even while Python is still starting. It is a dialog: focus
+  // moves into it, Tab stays inside it, Esc, Close or a click beside it shuts it, and focus goes back to Help.
+  function openHelp() {
+    if (!$('help-panel').hidden) return
+    $('help-panel').hidden = false
+    $('help-backdrop').hidden = false
+    $('help-open').setAttribute('aria-expanded', 'true')
+    $('help-close').focus()
+  }
+
+  function closeHelp() {
+    if ($('help-panel').hidden) return
+    $('help-panel').hidden = true
+    $('help-backdrop').hidden = true
+    $('help-open').setAttribute('aria-expanded', 'false')
+    $('help-open').focus()
+  }
+
+  function helpKeys(event) {
+    if ($('help-panel').hidden || !working.hidden) return   // the working panel, above it, keeps its own keys
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      event.preventDefault()
+      closeHelp()
+    } else if (event.key === 'Tab') {   // round the panel's stops, both ways
+      const stops = [].slice.call($('help-panel').querySelectorAll('button, a[href], [tabindex="0"]'))
+      const at = stops.indexOf(document.activeElement)
+      event.preventDefault()
+      stops[at < 0 ? 0 : (at + (event.shiftKey ? stops.length - 1 : 1)) % stops.length].focus()
+    }
+  }
+
   // ---------- the browser line, and off we go ----------
 
   function browserName() {
@@ -1482,6 +1567,10 @@
     showHistory()
   })
   $('go-save').addEventListener('click', () => go('save'))
+  $('help-open').addEventListener('click', openHelp)
+  $('help-close').addEventListener('click', closeHelp)
+  $('help-backdrop').addEventListener('click', closeHelp)
+  document.addEventListener('keydown', helpKeys)
   $('apply').addEventListener('click', apply)
   $('start-over').addEventListener('click', startOver)
   ;[].forEach.call(document.querySelectorAll('.back'), (button) => {

@@ -42,6 +42,7 @@ sys.path.insert(0, str(ROOT / "packaging"))
 import build_offline as B  # noqa: E402
 import athena_finder  # noqa: E402
 import athena_web  # noqa: E402
+import athena_wizard  # noqa: E402
 try:
     import openpyxl  # noqa: E402
 except ImportError:   # CI installs requirements.txt
@@ -61,6 +62,7 @@ EXAMPLE = (ROOT / "vcl" / "examples" / "example1_rev3.vcl").read_text(encoding="
 BROKEN = EXAMPLE.replace("GOAL ", "GOLA ", 1)   # an unknown key and a missing GOAL: two checker errors
 FAILING = EXAMPLE.replace("RESULT >= PRE_COUNTIF", "RESULT < PRE_COUNTIF", 1)   # a TEST that fails
 REQUEST = "Delete every cancelled order from the Orders sheet, then sort the rest by order date, newest first."
+RUN_NAME = re.compile(r"\d{4}-\d\d-\d\d_\d{6}")   # a run is named by the second it started (athena_engine.Run)
 
 
 def practice_paste():
@@ -400,6 +402,36 @@ class Page(unittest.TestCase):
         self.assertIn('id="old-browser">This browser can\'t run ATHENA. Open Chrome, Edge or Firefox and type '
                       "localhost:5181.</p>", sources["index.html"])
 
+    def test_the_help_says_what_the_page_does(self):   # D183: its facts kept in step with the page and the engine
+        import athena_engine
+        sources = self.sources()
+        page = sources["index.html"]
+        opening = re.search(r'<aside class="help"[^>]*>', page).group(0)
+        panel = " ".join(page.split(opening, 1)[1].split("</aside>", 1)[0].split())
+        steps = re.findall(r'<span class="step" data-step="\w+">([^<]+)</span>', page)
+        self.assertEqual(steps, ["1 Ask", "2 Questions", "3 Review", "4 Save"])
+        self.assertEqual(re.findall(r"<strong>(\d \w+)</strong>", panel), steps)   # the four steps, by the top bar's names
+        keep = re.search(r"const KEEP = (\d+)", sources["history.js"]).group(1)
+        self.assertIn(f'<span id="help-keep">{keep}</span>', panel)   # History keeps the latest 200 runs
+        self.assertIn(f'<span id="help-more-tries">{athena_engine.MAX_TRIES - 1}</span> more tries', panel)
+        for words in ("invented data only", "never leaves this computer", "your original file is never changed",
+                      "MATCH or MISMATCH", "advice only", "column A of the sheet ForgePilot", "in this browser on this PC",
+                      "never a file", "Cancel stops it"):
+            self.assertIn(words, panel)
+        # what it names is on the page, in the same words
+        self.assertIn("'Check the reply'", sources["app.js"])
+        self.assertIn('id="include-book" checked>\n        Include my workbook\'s description in the message</label>', page)
+        self.assertIn('"Include my workbook\'s description in the message"', panel)
+        self.assertIn("'Paste column A of the sheet ForgePilot first.'", sources["app.js"])
+        self.assertIn('<h1 id="history-title">History</h1>', page)
+        # a dialog for the keyboard: named by its title, opened by a button that says what it opens, shut by Close
+        self.assertEqual(opening, '<aside class="help" id="help-panel" role="dialog" aria-modal="true" '
+                                  'aria-labelledby="help-title" hidden>')
+        self.assertIn('<button type="button" class="help-open" id="help-open" aria-haspopup="dialog" '
+                      'aria-controls="help-panel"\n    aria-expanded="false">Help</button>\n</header>', page)
+        self.assertIn('<h1 id="help-title">Help</h1>', panel)
+        self.assertIn('<button type="button" id="help-close">Close</button>', panel)
+
     def test_the_look_is_blueforces(self):
         css = self.sources()["styles.css"]
         for value in ("#0B2A6F", "#D6DEEF", "#FFD8A8", "#EFE6D4", "#E5D9C2", "#DBCDB2", "#F7F2E8", "#F5F5F5",
@@ -589,6 +621,12 @@ class UnderPyodide(unittest.TestCase):
                  ("wizard_call", ["meaning_message", "r1", json.dumps([])], False),   # D176
                  ("wizard_call", ["meaning", "r1", json.dumps(["VERDICT: MISMATCH\nREASONS:\n- It sorts newest first."])],
                   False),
+                 ("wizard_call", ["suggest", "r1", json.dumps([False])], False),   # D183: no file without the tick
+                 ("wizard_call", ["suggest", "r1", json.dumps([True])], False),
+                 ("wizard_call", ["ask", "r2", json.dumps([REQUEST, "Sheet Commandes: Numero, \u00c9tat (invented rows)."])],
+                  True),
+                 ("wizard_call", ["paste", "r2", json.dumps([reply(EXAMPLE)])], True),
+                 ("wizard_call", ["suggest", "r2", json.dumps([True])], False),   # refused before anything is measured
                  ("wizard_call", ["save", "r1", json.dumps([{"ws": "Orders"}])], False),
                  ("wizard_call", ["practice", "r1", json.dumps([practice_paste()])], False),   # D177
                  ("wizard_call", ["practice", "r1", json.dumps([practice_paste().replace("RESULT=", "RESULT=9")])], False),
@@ -611,14 +649,24 @@ class UnderPyodide(unittest.TestCase):
                     if fn == "wizard_call" and a[0] == "practice"]
         self.assertEqual([p.get("result", {}).get("agrees") for p in practice], [True, False, None])   # D177
         self.assertEqual(practice[2]["message"][:30], "That isn't a whole practice ru")
+        suggested = [json.loads(answers[f"{n}: wizard_call"]["json"]) for n, (fn, a, st) in enumerate(calls)
+                     if fn == "wizard_call" and a[0] == "suggest"]   # D183
+        self.assertEqual([s["ok"] for s in suggested], [False, True, False])
+        self.assertEqual(suggested[0]["message"], athena_wizard.UNTICKED)
+        self.assertEqual(json.loads(suggested[1]["suggestion"]["text"])["files"]["task.txt"], REQUEST + "\n")
+        self.assertEqual(suggested[2]["message"], "Not suggested: the request must be 20 to 1500 characters of plain "
+                                                  "characters, no accents or symbols")
         folder = temp("athena python bridge ")
         for n, (fn, a, st) in enumerate(calls):
             a = [str(folder) if x == "/athena-data" else (base64.b64decode(x["$b64"]) if isinstance(x, dict) else x) for x in a]
             steps = []
             got = getattr(athena_web, fn)(*a, *([steps.append] if st else []))
             text = got if isinstance(got, str) else got[0]
+            theirs = answers[f"{n}: {fn}"]["json"]
+            if fn == "wizard_call" and a[0] == "suggest":   # D183: a run is named by the second it started
+                theirs, text = (RUN_NAME.sub("<run>", t) for t in (theirs, text))
             with self.subTest(call=f"{n}: {fn} {a[0] if a else ''}"):
-                self.assertEqual(answers[f"{n}: {fn}"]["json"], text)
+                self.assertEqual(theirs, text)
                 self.assertEqual(answers[f"{n}: {fn}"]["steps"], steps)
                 if not isinstance(got, str):
                     self.assertEqual(workbook_state(base64.b64decode(answers[f"{n}: {fn}"]["data"])), workbook_state(got[1]))
@@ -891,14 +939,18 @@ class InTheBrowser(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
-    def open(self, server):
+    def open(self, server, hold=None):
+        """The page; with hold, its requests for a file whose path ends so wait until release() (D183)."""
         self.context = self.browser.new_context(viewport={"width": 1280, "height": 900})
         page = self.context.new_page()
-        self.blocked, self.errors = [], []
+        self.blocked, self.errors, self.held, self.hold = [], [], [], hold
 
         def route(r):
             if r.request.url.startswith(URL):
-                r.continue_()
+                if self.hold and r.request.url.split("?")[0].endswith(self.hold):
+                    self.held.append(r)
+                else:
+                    r.continue_()
             else:
                 self.blocked.append(r.request.url)
                 r.abort()
@@ -908,6 +960,13 @@ class InTheBrowser(unittest.TestCase):
         page.goto(f"{URL}?today={TODAY}")
         self.server = server
         return page
+
+    def release(self):
+        """Let the held requests go on, and hold no more: how many there were."""
+        held, self.held, self.hold = self.held, [], None
+        for r in held:
+            r.continue_()
+        return len(held)
 
     def shot(self, page, name):
         if self.shots:
@@ -1029,6 +1088,70 @@ class InTheBrowser(unittest.TestCase):
                 page.fill("#ai-panel-question-reply", reply(EXAMPLE))
                 page.click("#ai-panel-question .check-reply")
                 self.assertEqual(self.review_banners(page), ["PROVEN It passed every check and 3 of 3 practice tests."])
+                self.finish()
+
+    def test_help_and_suggest_for_the_corpus(self):   # D183
+        python = athena_wizard.Wizard(temp("athena python suggest "), TODAY)
+        python.ask("x", REQUEST)
+        python.paste("x", reply(EXAMPLE))
+        want = python.suggest("x", True)
+        same = lambda text: RUN_NAME.sub("<run>", text)   # noqa: E731 (a run is named by the second it started)
+        for name, start in page_servers():
+            with self.subTest(server=name), start():
+                page = self.open(name, hold="/worker.js")   # Python can't start until release()
+                # Help opens while Python is still starting (it is plain HTML), and the keyboard does it all
+                page.wait_for_selector("#help-open")
+                page.keyboard.press("Tab")   # the page's first stop
+                self.assertEqual(page.evaluate("document.activeElement.id"), "help-open")
+                page.keyboard.press("Enter")
+                self.assertTrue(page.is_visible("#help-panel"))
+                self.assertEqual(page.get_attribute("#help-open", "aria-expanded"), "true")
+                self.assertEqual(page.evaluate("document.activeElement.id"), "help-close")
+                for key, there in (("Tab", "help-body"), ("Tab", "help-close"), ("Shift+Tab", "help-body"),
+                                   ("Shift+Tab", "help-close")):   # Tab goes round inside the panel
+                    page.keyboard.press(key)
+                    self.assertEqual(page.evaluate("document.activeElement.id"), there, key)
+                self.assertIn("4 Save: download the macro (.bas)", " ".join(page.text_content("#help-panel").split()))
+                self.shot(page, "help")
+                page.keyboard.press("Escape")
+                self.assertFalse(page.is_visible("#help-panel"))
+                self.assertEqual(page.evaluate("document.activeElement.id"), "help-open")   # focus comes back
+                self.assertEqual(page.get_attribute("#help-open", "aria-expanded"), "false")
+                page.click("#help-open")   # and by mouse: Close, and a click beside the panel
+                page.click("#help-close")
+                self.assertFalse(page.is_visible("#help-panel"))
+                page.click("#help-open")
+                page.mouse.click(100, 450)
+                self.assertFalse(page.is_visible("#help-panel"))
+                self.assertEqual(page.text_content("#python"), "starting")
+                self.assertEqual(self.release(), 1)   # worker.js waited all along
+                self.ready(page)
+                page.wait_for_selector("#tips li", timeout=60000)
+                # Suggest for the corpus under a PROVEN request: the request as it goes in, then the tick, then the file
+                page.fill("#request", REQUEST)
+                page.click("#write-message")
+                page.wait_for_selector("#ai-panel-ask .check-reply", timeout=120000)
+                page.fill("#ai-panel-ask-reply", reply(EXAMPLE))
+                page.click("#ai-panel-ask .check-reply")
+                self.assertEqual(self.review_banners(page), ["PROVEN It passed every check and 3 of 3 practice tests."])
+                self.assertEqual(page.text_content("#review-list .suggest-request"), want["request"])
+                tick, button = "#review-list input[id^='suggest-tick-']", "#review-list button.suggest"
+                self.assertTrue(page.is_disabled(button))   # no file without the tick
+                page.check(tick)
+                self.assertFalse(page.is_disabled(button))
+                page.uncheck(tick)
+                self.assertTrue(page.is_disabled(button))
+                page.check(tick)
+                with page.expect_download(timeout=180000) as got:
+                    page.click(button)
+                self.assertEqual(same(got.value.suggested_filename), same(want["name"]))
+                text = Path(got.value.path()).read_text(encoding="ascii")
+                self.assertEqual(same(text), same(want["text"]))   # normal Python's file, but for the second it ran
+                self.assertIn(f"Downloaded {got.value.suggested_filename}.", page.text_content("#review-list"))
+                with page.expect_download() as again:   # the same file again, not measured again
+                    page.click(button)
+                self.assertEqual(Path(again.value.path()).read_text(encoding="ascii"), text)
+                self.shot(page, "suggest")
                 self.finish()
 
     @unittest.skipIf(openpyxl is None, "openpyxl is not installed")

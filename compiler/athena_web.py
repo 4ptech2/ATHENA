@@ -30,7 +30,9 @@ The wizard (D89, compiler/athena_wizard.py): ATHENA.exe's engine with copy and p
 
     athena_web.wizard_reset(data_folder, today=None)        # a fresh wizard (the page's start, and after Cancel)
     athena_web.wizard_call(action, id, args_json, step=None)
-        # action: ask, recipe, message, paste, answer, problems, save, view, restore -> {"ok", ...}
+        # action: ask, recipe, message, paste, answer, problems, meaning_message, meaning, practice, suggest, save,
+        # view, restore -> {"ok", ...}; suggest (D183): [true] once the person ticked "invented data only" ->
+        # {"ok", "suggestion": {"name", "text", "request"}}, the candidate file to download
     athena_web.words()                                      # EXAMPLE, TIPS, NEVER and the prompt's SHA-256
     athena_web.apply_changes_many(texts_json, data, name, args_list_json, today=None, step=None, read_data=None,
                                   read_name="")
@@ -183,6 +185,8 @@ def wizard_call(action, id, args_json, step=None):
             return canonical({"ok": True, "view": w.meaning(id, args[0])})
         if action == "practice":   # the practice-run check (D177)
             return canonical({"ok": True, "result": w.check_practice(id, args[0] if args else "")})
+        if action == "suggest":   # Suggest for the corpus (D183): only a JSON true is the tick
+            return canonical({"ok": True, "suggestion": w.suggest(id, bool(args) and args[0] is True)})
         if action == "save":
             return canonical({"ok": True, "saved": w.save(id, args[0] if args else {})})
         if action == "view":

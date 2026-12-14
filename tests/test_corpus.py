@@ -124,6 +124,14 @@ class Rules(unittest.TestCase):
         (self.folder / "task.txt").write_text("Copy the rows that aren't ‘accepted’ to a new sheet please.\n", encoding="utf-8")
         self.assertIn("plain printable ASCII", self.problems()[0])
 
+    def test_one_rule_for_plain_text(self):   # D183: ATHENA Offline asks it before measuring a suggestion's tests
+        for text, plain in (("x" * 19, False), ("x" * 20, True), ("  " + "x" * 20 + "\n\n", True), ("x" * 1500, True),
+                            ("x" * 1501, False), ("Sheet\tOrders,\ncolumn A" + "x" * 10, True), ("x" * 30 + "\r\n", False),
+                            ("x" * 30 + "\x7f", False), ("x" * 30 + "\x00", False), ("Numéro de commande, état x", False),
+                            ("x" * 30 + "‘", False), ("~" * 20 + " " * 3, True)):
+            self.assertIs(vcl_corpus.plain_text(text), plain, repr(text[-12:]))
+        self.assertEqual(vcl_corpus.PLAIN_TEXT, "must be 20 to 1500 characters of plain printable ASCII")
+
     def test_the_spec_must_be_canonical_valid_and_0_6(self):
         self.spec("PROC     ListWeldLogExceptions", "PROC       ListWeldLogExceptions")
         self.assertEqual(self.problems(), ["c005: spec.vcl is not canonical (run vclc fmt --write)"])

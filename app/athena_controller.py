@@ -84,13 +84,7 @@ def plain_error(note):
     return "Something went wrong with the AI. Press Try again.", text
 
 
-def plain_words(message):
-    """A corpus message with its file names in words: the person never sees task.txt or spec.vcl."""
-    for old, new in (("task.txt must be", "the request must be"), ("plain printable ASCII", "plain characters, no "
-                     "accents or symbols"), ("task.txt", "the request"), ("spec.vcl line", "recipe line"),
-                     ("spec.vcl", "the recipe"), ("meta.json", "the details"), ("mutants", "planted mistakes")):
-        message = message.replace(old, new)
-    return message
+plain_words = engine.plain_words   # the corpus's messages in plain words, shared with ATHENA Offline (D183)
 
 
 class Controller:
@@ -576,8 +570,7 @@ class Controller:
         try:
             folder, problems = self.run.suggest()
             if problems:
-                ok, words = False, "Not suggested: " + " ".join(
-                    plain_words(re.sub(r"^[^:]+: ", "", line)) for line in problems[:3])
+                ok, words = False, engine.not_suggested(problems)
             else:
                 ok, words = True, f"Saved as a candidate in {folder}"
         except Exception as exc:   # the window must hear about any failure

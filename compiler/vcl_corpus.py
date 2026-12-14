@@ -54,6 +54,13 @@ META_KEYS = {"id", "kind", "registers", "family", "ops", "op_lines", "source", "
 
 NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w])")
 STEP = re.compile(r"\(\d+\)")
+PLAIN_TEXT = "must be 20 to 1500 characters of plain printable ASCII"
+
+
+def plain_text(text):
+    """A request or a paraphrase the corpus takes: 20 to 1500 characters, plain printable ASCII, with tabs and line
+    breaks. ATHENA Offline asks it before it measures a suggestion's tests (D183)."""
+    return 20 <= len(text.strip()) <= 1500 and not any(ord(c) > 126 or (ord(c) < 32 and c not in "\n\t") for c in text)
 
 
 def facts_of(request, spec_text):
@@ -78,8 +85,8 @@ def paraphrase_problems(name, request, spec_text, paraphrases):
     problems, seen = [], {" ".join(request.lower().split())}
     for file, text in paraphrases:
         where = f"{name}: {file}"
-        if not (20 <= len(text.strip()) <= 1500) or any(ord(c) > 126 or (ord(c) < 32 and c not in "\n\t") for c in text):
-            problems.append(f"{where} must be 20 to 1500 characters of plain printable ASCII")
+        if not plain_text(text):
+            problems.append(f"{where} {PLAIN_TEXT}")
         flat = " ".join(text.lower().split())
         if flat in seen:
             problems.append(f"{where} is the same as the request or another paraphrase")
@@ -150,8 +157,8 @@ def check_item(folder, mutation=False, classified=True):
     request = (folder / "task.txt").read_text(encoding="utf-8")
     spec_text = (folder / "spec.vcl").read_text(encoding="utf-8")
     meta_text = (folder / "meta.json").read_text(encoding="utf-8")
-    if not (20 <= len(request.strip()) <= 1500) or any(ord(c) > 126 or (ord(c) < 32 and c not in "\n\t") for c in request):
-        problems.append(f"{name}: task.txt must be 20 to 1500 characters of plain printable ASCII")
+    if not plain_text(request):
+        problems.append(f"{name}: task.txt {PLAIN_TEXT}")
     try:
         meta = json.loads(meta_text)
     except ValueError as err:

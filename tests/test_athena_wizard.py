@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "compiler"))
@@ -315,7 +316,121 @@ class Practice(unittest.TestCase):   # the practice-run check in ATHENA Offline 
         self.assertTrue(w.check_practice("f1", "\n".join(good))["agrees"])
 
 
+class Suggest(unittest.TestCase):   # Suggest for the corpus in ATHENA Offline (D183): ATHENA.exe's, as one file
+    def setUp(self):
+        self.data = Path(tempfile.mkdtemp(prefix="athena suggest "))
+        self.addCleanup(shutil.rmtree, self.data, True)
+        self.wizard = kw.Wizard(self.data / "browser", TODAY)
+
+    def candidate(self, got):
+        self.assertEqual(sorted(got), ["name", "request", "text"])
+        candidate = json.loads(got["text"])
+        self.assertEqual(got["name"], f"ATHENA candidate {candidate['run']}.json")
+        self.assertTrue(got["text"].isascii() and got["text"].endswith("}\n"))
+        return candidate
+
+    def test_the_same_files_as_athena_exe(self):
+        exe = engine.Run(REQUEST, FakeAI([QUESTION, reply(EXAMPLE)]), self.data / "exe", TODAY)
+        exe.start()
+        self.assertEqual(exe.answer("The sheet is Orders."), "proven")
+        folder, problems = exe.suggest()
+        self.assertEqual(problems, [])
+        w = self.wizard
+        w.ask("r1", REQUEST)
+        w.paste("r1", QUESTION)
+        w.answer("r1", "The sheet is Orders.")
+        view = w.paste("r1", reply(EXAMPLE))
+        self.assertTrue(view["can_suggest"])
+        self.assertEqual(view["suggest_request"], f"{REQUEST}\nDetails: The sheet is Orders.")   # what goes in, shown first
+        got = w.suggest("r1", True)
+        candidate = self.candidate(got)
+        files = candidate["files"]
+        self.assertEqual(sorted(files), ["meta.json", "spec.vcl", "task.txt"])
+        for name in ("task.txt", "spec.vcl"):   # what ATHENA.exe's corpus_candidates/<run>/ holds, byte for byte
+            self.assertEqual(files[name], (folder / name).read_text(encoding="utf-8"), name)
+        ours, theirs = json.loads(files["meta.json"]), json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        self.assertEqual((ours.pop("id"), ours.pop("source")), (candidate["run"], "an AI chat (copy and paste) via ATHENA"))
+        self.assertEqual((theirs.pop("id"), theirs.pop("source")), (folder.name, "fake via ATHENA"))
+        self.assertEqual(ours, theirs)
+        self.assertEqual(got["request"], view["suggest_request"])
+        self.assertEqual(candidate["mutation"], ours["mutation"])
+        self.assertEqual(candidate["tests"], [{"checks": row["checks"], "passed": True}
+                                              for row in engine.test_rows(exe.proven().proof)])
+        self.assertIs(candidate["invented_data_only"], True)
+        kept = self.data / "browser" / "corpus_candidates" / candidate["run"]   # in ATHENA's own data, never data/
+        self.assertEqual(sorted(p.name for p in kept.iterdir()), ["meta.json", "spec.vcl", "task.txt"])
+        self.assertEqual(w.suggest("r1", True), got)   # asking again gives the same file
+
+    def test_only_with_the_tick_and_only_a_person_s_proven_request(self):
+        w = self.wizard
+        w.ask("r1", REQUEST)   # waiting for the AI
+        w.recipe("f1", EXAMPLE, "a.vcl")   # proven, but from a file: no request of the person's
+        w.ask("r2", REQUEST)
+        for _ in range(3):
+            view = w.paste("r2", reply(BROKEN))
+        self.assertEqual(view["status"], "not_proven")
+        for id, words in (("r1", "Only a PROVEN recipe"), ("f1", "has no request of yours"), ("r2", "Only a PROVEN recipe"),
+                          ("nope", "start it again")):
+            if id != "nope":
+                self.assertEqual((w.view(id)["can_suggest"], w.view(id)["suggest_request"]), (False, ""))
+            with self.subTest(id=id), self.assertRaises(kw.WizardError) as caught:
+                w.suggest(id, True)
+            self.assertIn(words, str(caught.exception))
+        w.ask("r3", REQUEST)
+        w.paste("r3", reply(EXAMPLE))
+        for tick in (False, None, "true", 1, [True]):   # only a real True is the tick
+            with self.subTest(tick=tick), self.assertRaises(kw.WizardError) as caught:
+                w.suggest("r3", tick)
+            self.assertEqual(str(caught.exception), kw.UNTICKED)
+        self.assertFalse((self.data / "browser" / "corpus_candidates").exists(), "nothing is kept without the tick")
+        self.assertFalse(any((ROOT / "data").glob("**/corpus_candidates")))
+
+    def test_the_workbook_description_goes_in_as_the_ai_saw_it(self):
+        book = "Sheet Orders: columns Order ID, Status, Order Date (invented rows)."
+        w = self.wizard
+        w.ask("r1", REQUEST, book)
+        view = w.paste("r1", reply(EXAMPLE))
+        self.assertEqual(view["suggest_request"], kw.request_text(REQUEST, book))
+        self.assertIn(kw.BOOK_HEADING, view["suggest_request"])
+        candidate = self.candidate(w.suggest("r1", True))
+        self.assertEqual(candidate["files"]["task.txt"], kw.request_text(REQUEST, book) + "\n")
+
+    def test_what_the_corpus_refuses_is_said_in_plain_words_and_nothing_is_kept(self):
+        long_book = "Sheet Orders: " + ", ".join(f"Invented column {n}" for n in range(1, 120))   # over 1,500 characters
+        refused = "Not suggested: the request must be 20 to 1500 characters of plain characters, no accents or symbols"
+        w = self.wizard
+        w.ask("r0", REQUEST)
+        self.assertEqual(w.paste("r0", reply(EXAMPLE))["suggest_refused"], "")
+        for id, book in (("r1", long_book), ("r2", "Sheet Commandes: Numéro, État (invented rows).")):
+            w.ask(id, REQUEST, book)
+            view = w.paste(id, reply(EXAMPLE))
+            self.assertEqual((view["status"], view["can_suggest"]), ("proven", True))
+            self.assertEqual(view["suggest_refused"], refused)   # said at once, beside the request it is about
+            self.assertEqual(view["suggest_request"], kw.request_text(REQUEST, book))
+            # the corpus's own rule, asked before the slow part: the tests' strength is never measured for it
+            with self.subTest(id=id), mock.patch.object(engine, "make_candidate", side_effect=AssertionError("measured")):
+                for tick in (True, False):
+                    with self.assertRaises(kw.WizardError) as caught:
+                        w.suggest(id, tick)
+                    self.assertEqual(str(caught.exception), refused)
+        self.assertFalse((self.data / "browser" / "corpus_candidates").exists())
+
+
 class Bridge(unittest.TestCase):
+    def test_suggest_through_the_bridge(self):   # D183: the page's call, and only a JSON true is the tick
+        folder = Path(tempfile.mkdtemp(prefix="athena bridge "))
+        self.addCleanup(shutil.rmtree, folder, True)
+        athena_web.wizard_reset(str(folder), "2026-11-16")
+        athena_web.wizard_call("ask", "r1", json.dumps([REQUEST, None]))
+        view = json.loads(athena_web.wizard_call("paste", "r1", json.dumps([reply(EXAMPLE)])))["view"]
+        self.assertEqual((view["can_suggest"], view["suggest_request"], view["suggest_refused"]), (True, REQUEST, ""))
+        for args in ([], [False], ["true"], [1]):
+            bad = json.loads(athena_web.wizard_call("suggest", "r1", json.dumps(args)))
+            self.assertEqual((bad["ok"], bad["message"]), (False, kw.UNTICKED), args)
+        got = json.loads(athena_web.wizard_call("suggest", "r1", json.dumps([True])))
+        self.assertTrue(got["ok"])
+        self.assertEqual(json.loads(got["suggestion"]["text"])["files"]["task.txt"], REQUEST + "\n")
+
     def test_the_page_gets_canonical_json_and_words(self):
         folder = Path(tempfile.mkdtemp(prefix="athena bridge "))
         self.addCleanup(shutil.rmtree, folder, True)

@@ -27,6 +27,8 @@
     <span class="step" data-step="save">4 Save</span>
   </nav>
   <div class="small version" id="version">Version dev</div>
+  <button type="button" class="help-open" id="help-open" aria-haspopup="dialog" aria-controls="help-panel"
+    aria-expanded="false">Help</button>
 </header>
 
 <p class="old-browser" id="old-browser">This browser can't run ATHENA. Open Chrome, Edge or Firefox and type localhost:5181.</p>
@@ -166,6 +168,75 @@
     <button type="button" id="cancel">Cancel</button>
   </div>
 </div>
+
+<!-- Help (D183): plain HTML, so it opens even while Python is still starting; app.js only opens and closes it -->
+<div class="help-backdrop" id="help-backdrop" hidden></div>
+<aside class="help" id="help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+  <div class="help-head">
+    <h1 id="help-title">Help</h1>
+    <button type="button" id="help-close">Close</button>
+  </div>
+  <div class="help-body" id="help-body" tabindex="0" role="region" aria-label="Help text">
+    <h2>What ATHENA does</h2>
+    <p>You say in plain words what an Excel macro should do. An AI writes a recipe for it, ATHENA checks the recipe and
+      tests it on practice data, and you get a macro file to import into Excel. With your workbook chosen, ATHENA can
+      also make a recipe's changes on a copy of it.</p>
+
+    <h2>The four steps</h2>
+    <ul class="help-steps" id="help-steps">
+      <li><strong>1 Ask</strong>: say what the macro should do. Copy ATHENA's message into your AI chat, then paste the
+        AI's whole reply back and click Check the reply. Or find a proven recipe in ATHENA's library, or open a recipe
+        file.</li>
+      <li><strong>2 Questions</strong>: only if the AI needs to ask you something.</li>
+      <li><strong>3 Review</strong>: read what the recipe does, assumes and changes, and tick that the assumptions are
+        right for your workbook.</li>
+      <li><strong>4 Save</strong>: download the macro (.bas) and its practice run, or make the changes on a copy of your
+        workbook.</li>
+    </ul>
+
+    <h2>Staying safe</h2>
+    <ul>
+      <li>Practice requests use invented data only, for now.</li>
+      <li>Your workbook never leaves this computer. ATHENA reads it in this browser, and your original file is never
+        changed: you download a changed copy.</li>
+      <li>ATHENA sends nothing over the internet: you copy each message into your AI chat yourself. The messages hold
+        your workbook's description (its sheet names, headings and first rows) only if "Include my workbook's
+        description in the message" is ticked when you ask.</li>
+      <li>If you use Claude, keep "Help improve Claude" turned off in its privacy settings (claude.ai &gt; Settings
+        &gt; Privacy).</li>
+    </ul>
+
+    <h2>What the words mean</h2>
+    <dl>
+      <dt>PROVEN</dt>
+      <dd>The recipe passed every check and all its practice tests, here in this browser. If it doesn't, ATHENA writes
+        its problems into the next message for the AI, for up to <span id="help-more-tries">2</span> more tries. Only a
+        PROVEN recipe is offered as a macro.</dd>
+      <dt>The meaning check</dt>
+      <dd>Optional, on Review: an AI reads your request and the proven recipe and answers MATCH or MISMATCH. It is
+        advice only: it changes nothing, and you decide.</dd>
+      <dt>The practice run</dt>
+      <dd>Saved beside the macro. In a new, empty Excel workbook it builds the made-up data ATHENA tested the macro with,
+        and runs the macro. Paste column A of the sheet ForgePilot back on Save, and ATHENA says whether Excel gave the
+        same answers as its tests.</dd>
+    </dl>
+
+    <h2>History</h2>
+    <p>History, at the bottom of the page, lists the macros you saved, the copies you made and the Word files you filled,
+      newest first: the latest <span id="help-keep">200</span>. It is kept in this browser on this PC, with the request
+      and the recipe, never a file. Clearing the browser's data removes it. With local drive saving on, the records are
+      also kept on this PC's drive, and clearing History leaves them there.</p>
+
+    <h2>Suggest for the corpus</h2>
+    <p>Under a PROVEN request on Review, ATHENA can put the request, its recipe and the test results in one file. You
+      download it and give it to Claude Code, which can add it to the training examples for ATHENA's own AI. Tick first
+      that the request, and any workbook it describes, use invented data only: the project's code is public. This page
+      adds nothing anywhere itself.</p>
+
+    <h2>Cancel</h2>
+    <p>While ATHENA works, a panel says what it is doing. Cancel stops it, and nothing is changed.</p>
+  </div>
+</aside>
 
 <script src="history.js"></script>
 <script src="app.js"></script>

@@ -562,6 +562,21 @@ def meaning_message(asked, proof):
     return "\n".join(out) + "\n" + proof.spec
 
 
+def plain_words(message):
+    """A corpus message with its file names in words: the person never sees task.txt or spec.vcl."""
+    for old, new in (("task.txt must be", "the request must be"), ("plain printable ASCII", "plain characters, no "
+                     "accents or symbols"), ("task.txt", "the request"), ("spec.vcl line", "recipe line"),
+                     ("spec.vcl", "the recipe"), ("meta.json", "the details"), ("mutants", "planted mistakes")):
+        message = message.replace(old, new)
+    return message
+
+
+def not_suggested(problems):
+    """What the person reads when the corpus gates refuse a suggestion (ATHENA.exe's and ATHENA Offline's words):
+    the first three problems, without the run's name, in plain words."""
+    return "Not suggested: " + " ".join(plain_words(re.sub(r"^[^:]+: ", "", line)) for line in problems[:3])
+
+
 # ---------- one run ----------
 
 @dataclass
@@ -898,7 +913,7 @@ class Run:
         self.save_report()
         return problems
 
-    # ---------- suggest for the corpus (D78) ----------
+    # ---------- suggest for the corpus (D78; ATHENA Offline's too, D183) ----------
 
     def candidate_request(self):
         """The request as the corpus keeps it: what the person typed, then their answers and changes, which

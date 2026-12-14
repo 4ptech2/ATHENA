@@ -436,11 +436,20 @@ nothing new is written; the page only ever sends the request and the workbook's 
 the page test: a job field named `id` overwrote the page's own job number and the page waited for ever, so the field is
 `item` and a test keeps every job free of `id`.
 
-**Phase 3, the rest (version 9 since D143; version 8 refreshes the toolchain). History (D145), the meaning check (D176) and the practice-run check (D177) are done (version 9); the corpus suggestion and Help follow:** History (past runs kept in this browser on this PC in IndexedDB, every read and write in
+**Phase 3, the rest (version 9 since D143; version 8 refreshes the toolchain). All done: History (D145), the meaning check (D176), the practice-run check (D177), and the corpus suggestion and Help (D183). They are ready for BlueForce's ATHENA menu (KB-3, D178), which shows this page; no release:** History (past runs kept in this browser on this PC in IndexedDB, every read and write in
 try/catch, newest first, with "Download the run record", like the runs folder ATHENA keeps; say plainly that clearing
 the browser's data removes them); the practice run (download its module, and a box to paste Excel's result back for
 `vcl_pilot.check`, with the verdict; done, D177: "Check a practice run" under the practice run's steps, ATHENA.exe's words); the meaning check (done, D176: ATHENA.exe's message by copy and paste, advice only); "Suggest for the corpus" (D70: downloads the candidate file for Boss to send to
-Claude Code; nothing goes into `data/` from the page); and Help.
+Claude Code; nothing goes into `data/` from the page; done, D183: under a PROVEN request of the person's on Review, the
+request exactly as it goes into the file, workbook description included, then the tick "This request, and any workbook
+it describes, use invented data only", and only then "Download the file for Claude Code": one JSON file with what
+ATHENA.exe's candidate folder holds, `task.txt`, `spec.vcl` and `meta.json`, plus the TEST rows. The corpus's own gates
+decide, as in ATHENA.exe; a request it refuses, such as one over 1,500 characters, is said at once, before the tests'
+strength is measured; not for a recipe from a file or the library, which has no request of the person's); and Help
+(done, D183: a Help button at the right end of the top bar opens a panel from the right-hand side, plain HTML, so it opens
+while Python is still starting; Tab reaches it, focus moves into it and stays there, Esc or Close shuts it and focus
+returns; what ATHENA does, the four steps, staying safe, PROVEN, the meaning check, the practice run, History, the corpus
+suggestion and Cancel, from ATHENA.exe's Help and this page; a test keeps its facts in step with the page and the engine).
 **Optional local drive history (S2, D171).** On a PC with Python 3.11 or later, initialize a local
 folder outside Git with `vclc drive init ROOT`. Set `ATHENA_DRIVE` to its absolute path before starting the apps.
 ATHENA.exe uses its work folder unless an explicit data folder is supplied. The Windows Offline launcher
