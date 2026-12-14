@@ -16,9 +16,11 @@
   python compiler/vclc.py datagen [-o DIR] [--today D] [--only ids]  repairs and contrast examples made from the pairs
                                                    (vcl_datagen.py, D103)
   python compiler/vclc.py ask "<request>" [--ai claude|fake] ...  KGC KRONOS: a request to a proven module (kronos_engine.py)
-  python compiler/vclc.py sim FILES... [--today D]   run each spec's compiled VBA in the VBA simulator on every TEST and
+  python compiler/vclc.py memory [--drive ROOT]   save proven triples and the recipe index
+  python compiler/vclc.py sim FILES... [--today D] [--drive ROOT]   run each spec's compiled VBA in the VBA simulator on every TEST and
                                                    compare it with the interpreter (vba_check.py, D99)
 
+sim and memory use --drive ROOT, then KRONOS_DRIVE, otherwise build/.
 Options: -o DIR (default dist) and --today YYYY-MM-DD, which pins TODAY for test, build and
 mutate runs (default: the real date).
 
@@ -181,6 +183,9 @@ def cmd_mutate(files, snapshot, today):
 
 
 def main(argv):
+    if argv[1:2] == ["memory"]:
+        import kronos_snapshots
+        return kronos_snapshots.memory(argv[2:])
     if argv[1:2] == ["drive"]:
         import kronos_drive
         return kronos_drive.main(argv[2:])

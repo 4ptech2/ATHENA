@@ -13,6 +13,7 @@ One line per difference, exit 1 when there is one. A spec that runs no TESTs (on
 BUILD before VCL 0.5) is listed as skipped, never counted as proven.
 """
 import datetime as dt
+import hashlib
 import sys
 from pathlib import Path
 
@@ -37,6 +38,7 @@ class Outcome:
     """What one spec gave: proven, a list of differences, or a reason it was skipped."""
 
     def __init__(self, name):
+        self.module_sha256 = None
         self.name, self.tests, self.differences, self.skipped = name, 0, [], None
 
     @property
@@ -161,6 +163,7 @@ def check_text(text, name="spec", today=None, module=None):
     proc = next(k["tree"] for k in task["keys"] if k["key"] == "PROC").children[0]
     if module is None:
         module = compile_build(text, name)[1] if spec["kind"] == "BUILD" else assemble([compile_text(text, name)])
+    out.module_sha256 = hashlib.sha256(module.encode("utf-8")).hexdigest()
     try:
         parsed = V.Module(module)
     except V.VbaUnsupported as e:
@@ -263,19 +266,35 @@ def _first_difference_list(want, got):
 
 
 def main(argv):
-    today = None
-    if "--today" in argv:
-        i = argv.index("--today")
-        today = dt.date.fromisoformat(argv[i + 1])
-        argv = argv[:i] + argv[i + 2:]
+    import argparse
+    import json
+    from kronos_snapshots import destination, sha, snapshot
+
+    parser = argparse.ArgumentParser(prog="vclc sim")
+    parser.add_argument("--drive")
+    parser.add_argument("--today", type=dt.date.fromisoformat, default=dt.date.today())
+    parser.add_argument("files", nargs="+")
+    args = parser.parse_intermixed_args(argv)
+    try:
+        folder = destination("sim", args.drive)
+    except (ValueError, OSError):
+        print("Check the simulator storage location.")
+        return 1
+    rows = []
     proven = skipped = 0
     bad = False
-    for p in argv:
+    for p in args.files:
         name = Path(p).parent.name if Path(p).name == "spec.vcl" else Path(p).name
-        o = check_text(Path(p).read_text(encoding="utf-8"), name, today)
-        if o.skipped:
+        text = Path(p).read_text(encoding="utf-8")
+        o = check_text(text, name, args.today)
+        status = "failed" if o.differences else "passed"
+        if o.skipped or not (o.tests or o.differences):
+            status = "skipped"
+        rows.append({"spec_sha256": sha(text), "module_sha256": o.module_sha256,
+                     "tests": o.tests, "differences": len(o.differences), "status": status})
+        if status == "skipped":
             skipped += 1
-            print(f"SKIP {p}: {o.skipped}")
+            print(f"SKIP {p}: {o.skipped or 'no TESTs'}")
         elif o.differences:
             bad = True
             for d in o.differences:
@@ -284,6 +303,13 @@ def main(argv):
             proven += 1
             print(f"OK   {p}: {o.tests} TESTs, the VBA ends where the interpreter does")
     print(f"{proven} proven, {skipped} skipped")
+    try:
+        data = {"today": args.today.isoformat(), "results": rows}
+        record = snapshot(folder, {"results.json": json.dumps(data, indent=2) + "\n"})
+    except (OSError, ValueError):
+        print("Simulator results could not be saved.")
+        return 1
+    print(f"Saved as {record.name}")
     return 1 if bad else 0
 
 

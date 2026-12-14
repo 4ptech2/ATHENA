@@ -166,6 +166,15 @@ def inspect(root):
         counts[label] = len({parts[0] for parts in entries if parts[-1].lower() not in LISTS
                              and not (folder == "models" and parts[0].lower() == "base")})
     errors = sum(manifest_errors(files[key]) for key in ("apps", "models", "mirror"))
+    # S3 records are independent. Other files in sim and memory predate snapshots.
+    for area, required in (("sim", {"results.json"}), ("memory", {"library.json", "triples.jsonl"})):
+        for record in (root / area).iterdir():
+            if record.name.startswith("s3-") and kind(record) == "dir":
+                paths = list(record.iterdir())
+                if {p.name for p in paths} != required | {"SHA256SUMS"} or any(kind(p) != "file" for p in paths):
+                    errors += 1
+                else:
+                    errors += int(bool(manifest_errors(paths)))
     records = {}
     for path in files["work/books"]:
         parts = path.relative_to(root / "work/books").parts
