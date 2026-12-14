@@ -320,7 +320,7 @@ model is written (a small coder model in 4-bit, kept to KRONOS's job by LoRA, a 
 meaning check on a proven recipe, Claude's since D147), and its code before March is done: the chat dataset (`train/make_dataset.py`: 1,935 examples,
 split by pair, held-out items guarded), VCL's grammar for the offline runner (`train/vcl.gbnf`: accepts all 154 recipes), the QLoRA
 tuning script and the 4-bit export (written and tested without a model, never run; a dry run unless `--go`; the first run in March
-is `--smoke`). Still to do before March: the benchmark (step 7), the meaning check in KRONOS.exe and in KRONOS Offline version 9,
+is `--smoke`). Still to do before March: the benchmark (step 7), the meaning check in KRONOS Offline version 9 (in KRONOS.exe it is done, D175),
 and the in-house glossary. The gaps in `docs/known-gaps.md` (D125) wait for Boss's go.
 
 Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):

@@ -97,6 +97,8 @@ Send IT this message. Both are needed; nothing else is installed, and nothing ab
 3. If Claude asks a question, the **Questions** step appears: type your answer and click **Send answer**.
 4. On **Review**, read **PROVEN** (green) and then what the macro does, **assumes**, **changes** and **never does**.
    Tick **I checked these assumptions**, then click **Next: Save the macro**.
+   Optional: **Ask Claude to check the meaning** sends Claude your request and the recipe (never a file) and shows
+   whether Claude thinks they **MATCH**, with its reasons. It is advice: it changes nothing, and you decide.
    If it says **NOT PROVEN** (amber), click **Try again** or **Change my request**.
 5. On **Save**, type the sheet name (**Orders**), click **Save macro file...** and click **Save**.
    *Expected:* "Saved:" and the file's location, and "Saved beside it:" a second file whose name ends in

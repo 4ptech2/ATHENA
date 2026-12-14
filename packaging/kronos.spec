@@ -12,6 +12,7 @@ a = Analysis(   # noqa: F821
     pathex=[str(root / "app"), str(root / "compiler"), str(root / "vcl")],
     datas=[(str(root / "vcl" / "grammar.lark"), "vcl"),
            (str(root / "vcl" / "orchestrator_prompt.txt"), "vcl"),
+           (str(root / "vcl" / "meaning_prompt.txt"), "vcl"),   # the meaning check's prompt (D175)
            (str(root / "vcl" / "examples" / "example1_rev3.vcl"), "vcl/examples"),   # the --self-test's recipe
            (str(root / "vba" / "ForgeLib.bas"), "vba"),
            (str(root / "data" / "templates"), "data/templates"),   # the look-alike templates (D110, D118)

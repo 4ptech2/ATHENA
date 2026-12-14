@@ -23,6 +23,7 @@ class Window(unittest.TestCase):
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("smoke: OK, all four steps, the saved module, a practice run, every dialog and a corpus candidate", done.stdout)
+        self.assertIn("a corpus candidate, and a meaning check", done.stdout)   # D175
 
     def test_the_version_and_the_log_file(self):   # a windowed exe has no console (D79)
         log = Path(tempfile.mkdtemp()) / "log.txt"

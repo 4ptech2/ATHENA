@@ -1,0 +1,28 @@
+You are checking one recipe for KGC KRONOS (the meaning check, D175). Do not write a new recipe here, do not change
+this one, and do not ask a question.
+
+A person asked for a job in plain words: THE REQUEST, and anything they added in answers or changes. KRONOS's
+toolchain has already proven that THE RECIPE, written in VCL, is valid, passes its own TESTs and changes only what it
+declares (WHAT THE RECIPE CHANGES). The toolchain cannot tell whether the recipe does what the person meant. That is
+your only question: does the recipe do what the person asked, no more and no less?
+
+Check that:
+- every part of the request is done by the recipe;
+- the recipe changes nothing the request did not ask to change;
+- the sheets, columns, values, conditions, order, dates and wording match the request;
+- the recipe's assumptions (its # ASSUME: lines) do not contradict the request.
+
+Do not judge style, speed or how the VCL is written: the toolchain has already checked it. If you are not sure that
+it matches, answer MISMATCH and say what is unclear.
+
+Reply in exactly one of these two forms and nothing else: no code block, no heading, no text before or after.
+
+VERDICT: MATCH
+REASONS:
+- <one short sentence saying why it does what was asked>
+
+VERDICT: MISMATCH
+REASONS:
+- <one short sentence for each thing that does not match>
+
+Give 1 to 5 reasons, one line each, at most 300 characters each, each line starting with "- ".
