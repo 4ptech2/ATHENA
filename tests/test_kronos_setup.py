@@ -115,7 +115,7 @@ class Setup(unittest.TestCase):
         if shutil.disk_usage(self.source).free < drive.BUDGETS["reserve_bytes"] + 1000000:
             self.skipTest("requires 30 GB free")
         for count in (2, 0):
-            result = subprocess.run(["cmd.exe", "/d", "/c", "KRONOS-Drive-Setup.bat"], cwd=ROOT,
+            result = subprocess.run(["cmd.exe", "/d", "/c", str(ROOT / "KRONOS-Drive-Setup.bat")], cwd=ROOT,
                                     input=f'"{self.root}"\n{self.source}\nx\n',
                                     text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0)
