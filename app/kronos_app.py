@@ -505,9 +505,9 @@ class App:
     def refresh_footer(self):
         c = self.c
         step = c.step
-        self.back_btn.configure(state="disabled" if c.working or step == "ask" else "normal")
+        self.back_btn.configure(state="disabled" if c.working or c.checking or step == "ask" else "normal")
         for button in self.header_btns:
-            button.configure(state="disabled" if c.working else "normal")
+            button.configure(state="disabled" if c.working or c.checking else "normal")
         if c.working:
             self.primary_btn.configure(text="Working...", state="disabled")
             return
@@ -522,11 +522,11 @@ class App:
             ok = all(not c.check_value(typ, var.get()) for typ, var in self.field_widgets.values())
             self.save_btn.configure(state="normal" if ok else "disabled")
         if step == "review":
-            self.change_btn.configure(state="normal")
+            self.change_btn.configure(state="disabled" if c.checking else "normal")
 
     def tick(self):
         events = self.c.poll()
-        if any(e["type"] in ("done", "failed") for e in events):
+        if any(e["type"] in ("done", "failed", "meaning") for e in events):   # a meaning check ends: redraw (D175)
             self.refresh()
         elif events or self.c.working:
             if self.c.working and self.shown_step is not self.working:
@@ -575,7 +575,7 @@ class App:
 
     def send_change(self):
         text = self.typed(self.change_box)
-        if text and not self.c.working and self.c.step == "review":
+        if text and not self.c.working and not self.c.checking and self.c.step == "review":
             self.c.change(text)
             self.change_box.delete("1.0", "end")
             self.refresh()
@@ -618,12 +618,19 @@ class App:
                            "The answer is advice: it changes nothing, and you decide.", wrap=840).pack(anchor="w")
         row = ttk.Frame(parent, style="Panel.TFrame")
         row.pack(anchor="w", fill="x", pady=(6, 0))
-        button = ttk.Button(row, text=f"Ask {c.ai_label} to check the meaning")
+        buttons = ttk.Frame(row, style="Panel.TFrame")
+        buttons.pack(anchor="w")
+        button = ttk.Button(buttons, text=f"Ask {c.ai_label} to check the meaning", command=self.check_meaning)
+        button.pack(side="left")
         label = self.label(row, "", wrap=840)
-        button.configure(command=lambda: self.check_meaning(label, button))
-        button.pack(anchor="w")
         label.pack(anchor="w", pady=(4, 0))
-        self.show_meaning(label)
+        if c.checking:   # drawn again while it runs: say so, and offer Cancel
+            button.configure(state="disabled")
+            ttk.Button(buttons, text="Cancel", command=c.cancel).pack(side="left", padx=8)
+            label.configure(text=f"Asking {c.ai_label} whether the recipe does what you asked...",
+                            foreground=COLOURS["muted"])
+        else:
+            self.show_meaning(label)
         return button, label
 
     def show_meaning(self, label):
@@ -635,26 +642,14 @@ class App:
         lines += ["  -  " + reason for reason in meaning["reasons"]]
         label.configure(text="\n".join(lines), foreground=COLOURS["ok"] if meaning["ok"] else COLOURS["note"])
 
-    def check_meaning(self, label, button):
+    def check_meaning(self):
+        """Start the check; tick() redraws Review when it ends, whatever step the window is on by then."""
         try:
             self.c.check_meaning()
         except ValueError as exc:
-            label.configure(text=str(exc), foreground=COLOURS["note"])
+            self.review_meaning[1].configure(text=str(exc), foreground=COLOURS["note"])
             return
-        button.configure(state="disabled")
-        label.configure(text=f"Asking {self.c.ai_label} whether the recipe does what you asked...",
-                        foreground=COLOURS["muted"])
-
-        def check():
-            if not label.winfo_exists():
-                return
-            if self.c.checking:
-                label.after(100, check)
-                return
-            self.show_meaning(label)
-            button.configure(state="normal")
-
-        label.after(100, check)
+        self.refresh()
 
     # ---------- suggest for the corpus (D78) ----------
 
@@ -869,8 +864,8 @@ def smoke(app, out):
         d.close()
 
     def meaning_start():
-        button, label = app.review_meaning
-        app.check_meaning(label, button)
+        app.check_meaning()
+        need(str(app.review_meaning[0].cget("state")) == "disabled", "the button stayed on during the check")
 
     def meaning_done():
         meaning = c.meaning()

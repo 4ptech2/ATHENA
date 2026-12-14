@@ -531,8 +531,8 @@ def read_verdict(text):
 
 def meaning_message(asked, proof):
     """The one message the meaning check sends: its own prompt, what the person asked (the request, then their
-    answers and changes), what the proven recipe changes, and the recipe. Only text that already went to the AI;
-    never a file or a path (D69)."""
+    answers and changes), what the proven recipe changes, and the recipe. Never a file or a path (D69). A recipe the
+    person edited by hand, or brought back from History, goes to the AI here for the first time."""
     changes = summary(proof)["changes"] or ["nothing in the workbook: it only reads"]
     out = [MEANING_PROMPT.read_text(encoding="utf-8").rstrip("\n"), "", "THE REQUEST", asked[0]]
     if asked[1:]:
@@ -779,10 +779,13 @@ class Run:
         ask = getattr(self.ai, "ask_meaning", None)
         if ask is None:
             raise ValueError(f"the {self.ai.name} AI has no meaning check")
+        self.calls += 1   # an AI call like any other: the count the window shows includes it
         try:
             verdict = read_verdict(ask(meaning_message(self.asked(), attempt.proof)))
         except AiError as exc:
-            verdict = Verdict(None, [], f"the AI gave no reply: {exc}")
+            verdict = Verdict(None, [], f"the AI gave no reply: {'cancelled' if self.cancelled else exc}")
+        if self.cancelled:   # Cancel while the AI answered: its answer is not used
+            verdict = Verdict(None, [], "the AI gave no reply: cancelled")
         self.meaning = {"attempt": attempt.number, "verdict": verdict.kind, "reasons": list(verdict.reasons),
                         "problem": verdict.problem}
         self.save_report()

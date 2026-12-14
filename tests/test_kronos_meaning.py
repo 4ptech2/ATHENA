@@ -135,7 +135,8 @@ class Runs(unittest.TestCase):
         spec = (run.folder / f"attempt_{shown.number}.vcl").read_text(encoding="utf-8")
         result = run.check_meaning()
         self.assertEqual((result["verdict"], len(result["reasons"])), ("MISMATCH", 2))
-        self.assertEqual((run.status, run.proven(), len(run.attempts), run.calls), ("proven", shown, 1, 1))
+        self.assertEqual((run.status, run.proven(), len(run.attempts)), ("proven", shown, 1))
+        self.assertEqual(run.calls, 2)   # the writing call and the check: the count the window shows has both
         self.assertEqual((run.folder / f"attempt_{shown.number}.vcl").read_text(encoding="utf-8"), spec)
         self.assertEqual(run.module_file, None)
 
@@ -178,10 +179,12 @@ class Runs(unittest.TestCase):
         run.check_meaning()
         folder, problems = run.suggest()
         self.assertEqual(problems, [])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["meta.json", "spec.vcl", "task.txt"])
+        self.assertNotIn("meaning", json.loads((folder / "meta.json").read_text(encoding="utf-8")))
         for path in folder.iterdir():
             text = path.read_text(encoding="utf-8")
             self.assertNotIn("VERDICT", text)
-            self.assertNotIn("meaning", text.lower())
+            self.assertNotIn("It deletes the cancelled orders and sorts", text)   # the reason
 
 
 class Adapters(unittest.TestCase):
@@ -205,6 +208,7 @@ class Adapters(unittest.TestCase):
         (args, kwargs), = runner.calls
         self.assertEqual(args[args.index("--tools") + 1], "")   # no tools: it reads no file and runs nothing
         self.assertEqual(runner.input.decode("utf-8"), "THE MEANING MESSAGE")
+        self.assertEqual(len(runner.status), 1)   # `claude auth status` first, as for every call
         self.assertEqual(kwargs["cwd"], str(work))
 
 
@@ -275,11 +279,19 @@ class Wizard(unittest.TestCase):
         c = self.controller(block(GOOD), lambda message: (gate.wait(10), MATCH)[1])
         c.set_assumptions(True)
         c.threaded = True
+        name = c.history()[0]["name"]
+        c.apply_settings({"show_recipe": True})
         c.check_meaning()
         self.assertTrue(c.checking)
         self.assertFalse(c.can_save())   # nothing writes the run's report while the check does
-        with self.assertRaises(ValueError):
-            c.new_request()
+        run = c.run
+        for action in (c.new_request, c.test_ai, c.start_checklist, lambda: c.apply_settings({"show_recipe": False}),
+                       lambda: c.use_again(name), lambda: c.recheck(GOOD), lambda: c.fix(GOOD)):
+            with self.assertRaises(ValueError):
+                action()
+        self.assertIs(c.run, run)            # History's Use again did not swap the run out
+        self.assertTrue(c.assumptions_ok)    # a refused change, Re-check or Fix leaves the tick alone
+        self.assertFalse(c.testing)
         self.assertFalse(c.can_check_meaning())
         self.assertFalse(c.can_ask(REQUEST))
         self.assertFalse(c.can_suggest())
@@ -293,6 +305,54 @@ class Wizard(unittest.TestCase):
             threading.Event().wait(0.05)
         self.assertFalse(c.checking)
         self.assertEqual(c.review()["meaning"]["verdict"], "MATCH")
+        self.assertTrue(c.can_save())
+
+    def wait(self, c):
+        for _ in range(200):
+            c.poll()
+            if not c.checking:
+                return
+            threading.Event().wait(0.05)
+        self.fail("the check never ended")
+
+    def test_cancel_stops_the_check_and_its_answer_is_not_used(self):
+        gate, started = threading.Event(), threading.Event()
+        c = self.controller(block(GOOD), lambda message: (started.set(), gate.wait(10), MATCH)[2])
+        c.threaded = True
+        c.check_meaning()
+        self.assertTrue(started.wait(10))   # Claude is answering now
+        c.cancel()
+        gate.set()
+        self.wait(c)
+        meaning = c.review()["meaning"]
+        self.assertEqual((meaning["verdict"], meaning["ok"]), (None, False))
+        self.assertIn("Cancelled.", meaning["words"])
+        self.assertIn("still proven", meaning["words"])
+        self.assertEqual((c.banner, c.run.status), ("proven", "proven"))
+        c.check_meaning()   # and it can be asked again
+        self.wait(c)
+        self.assertEqual(c.run.meaning["problem"], "the AI gave no reply: the fake AI has only 2 replies")
+
+    def test_a_failure_inside_kronos_is_reported_and_ends_the_check(self):
+        c = self.controller(block(GOOD), RuntimeError("boom"))
+        c.check_meaning()
+        c.poll()
+        meaning = c.review()["meaning"]
+        self.assertFalse(c.checking)
+        self.assertEqual((meaning["verdict"], meaning["ok"]), (None, False))
+        self.assertIn("Something went wrong inside KRONOS: RuntimeError: boom", meaning["words"])
+        c.change("Keep the header row bold.")   # new work clears the old error
+        self.assertIsNone(c.review()["meaning"]) if c.banner == "proven" else None
+        self.assertEqual(c.meaning_error, "")
+
+    def test_the_check_also_works_from_save(self):
+        c = self.controller(block(GOOD), MATCH)
+        c.set_assumptions(True)
+        c.go_save()
+        self.assertTrue(c.can_check_meaning())
+        c.check_meaning()
+        c.poll()
+        self.assertEqual((c.step, c.review()["meaning"]["verdict"]), ("save", "MATCH"))
 
 
 if __name__ == "__main__":
