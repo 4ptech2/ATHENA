@@ -56,6 +56,10 @@ except ImportError:
     kronos_fill = None
 
 API = 3   # 2: /fill/xlsx and /fill/docx; 3 (D158): "known" in /read, checkedBy in its answer, "kronosChecked" in /checked
+# Every call served, and the Reader method that answers it. docs/kronos-component.md (D178) lists the same calls as built;
+# tests/test_kronos_component.py keeps the two in step.
+GET_ROUTES = {"/health": "health"}
+POST_ROUTES = {"/read": "read", "/checked": "keep_checked", "/fill/xlsx": "fill_xlsx", "/fill/docx": "fill_docx"}
 PORT = 5185
 MAX_BODY = 64 * 1024 * 1024     # bytes: a worker's files, sent as base64
 MAX_FILES = 40
@@ -319,9 +323,10 @@ def handler(reader, origins=(), token=None, log=True):
         def do_GET(self):
             try:
                 self._check()
-                if self.path.split("?")[0] != "/health":
+                name = GET_ROUTES.get(self.path.split("?")[0])
+                if name is None:
                     raise Refused(404, "Not found.")
-                self._send(200, reader.health())
+                self._send(200, getattr(reader, name)())
             except Refused as refused:
                 self._refused(refused)
 
@@ -329,10 +334,10 @@ def handler(reader, origins=(), token=None, log=True):
             unread_post = True
             try:
                 self._check()
-                route = {"/read": reader.read, "/checked": reader.keep_checked, "/fill/xlsx": reader.fill_xlsx,
-                         "/fill/docx": reader.fill_docx}.get(self.path.split("?")[0])
-                if route is None:
+                name = POST_ROUTES.get(self.path.split("?")[0])
+                if name is None:
                     raise Refused(404, "Not found.")
+                route = getattr(reader, name)
                 if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
                     raise Refused(415, "Send JSON (Content-Type: application/json).")
                 length = self.headers.get("Content-Length")
