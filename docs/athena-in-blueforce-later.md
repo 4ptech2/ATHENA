@@ -22,7 +22,8 @@ Facts this repo cannot see are marked **(check on Boss's PC)**.
   Windows' own DLLs.
 - KB-2 (D182): `athena\app\blueforce\athena_start.mjs` starts ATHENA with a fresh key, adopts its own earlier copy, proxies the
   page's calls and stops it. `/health` gives `commit`, `abilities` and `pid`, and ATHENA stops by itself when its launcher dies.
-- The reader (D180), the document filer (D181) and the start module (D182) all refuse a data folder inside `athena\`.
+- The reader (D180) and the start module (D182) refuse a data folder inside `athena\`, and the document filer refuses an output
+  folder there (D181).
 
 The office server's exact Windows version is written nowhere here: this repo is public.
 
