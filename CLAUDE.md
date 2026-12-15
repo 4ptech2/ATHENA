@@ -543,6 +543,9 @@ Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):
    Help and "Suggest for the corpus" are on the macro maker's page, ready for the ATHENA menu (D183): Help opens from the top
    bar's right end, by keyboard too; Suggest downloads one file for Claude Code, only for a person's PROVEN request, after the
    "invented data only" tick.
+   KB-5 to KB-7 are designed in `docs/athena-in-blueforce-later.md` (D184): the package, a clean computer and updates, with
+   questions for Boss. ATHENA's abilities run only on 64-bit Windows 10 or later PCs (Boss, 14 Dec 2026); the server and older PCs
+   run BlueForce without them.
    An away session (Claude Code on the web, on the public repo `4ptech2/ATHENA`, a copy of this main; Boss, 14 Dec 2026) works from
    `docs/away-session-2026-12-14.md`: W1 the filer's guard for `athena\` (D181), W2 KB-2's ATHENA side (D182), W3 Help and
    "Suggest for the corpus" for the macro maker (D183), W4 the KB-5 to KB-7 designs (D184), each on its own `claude/` branch,
