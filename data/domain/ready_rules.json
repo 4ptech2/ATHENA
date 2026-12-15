@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "about": "What a worker needs before a person marks them work-ready (D185; Boss, 15 Dec 2026). warnDays: how many days before a document expires ATHENA warns. everyone: what every worker needs. trades: what a trade needs as well, its words found in the worker's trade, letters only and case ignored (welder is in Pipewelder). overseas: what an overseas job needs as well. The items are CV, Aadhaar, Bank, Photo, Passport, PAN, WPQ, Trade test and IBR.",
+  "warnDays": 30,
+  "everyone": ["CV", "Aadhaar", "Bank", "Photo"],
+  "trades": {"welder": ["WPQ"]},
+  "overseas": ["Passport"]
+}
