@@ -143,3 +143,103 @@ Each is also in its D row.
 - **Left alone here, because it is outside item 10:**
   - CLAUDE.md line 303 still says Offline version 9's "next the corpus suggestion and Help", and both are done (D183);
   - CLAUDE.md's repo layout lacks `blueforce/` and `tests/node/`.
+
+## After the hand-back: the work-ready check (D185, 15 Dec 2026)
+
+After W1 to W4, Boss asked for a new ATHENA feature suited to BlueForce, planned first and built after his answers. He chose
+the work-ready check.
+
+**What it does.** Before a person clicks "Mark work-ready", ATHENA lists what the worker still lacks: a document not filed, a
+date expired or expiring within 30 days, or data nobody checked. ATHENA never marks anyone ready and never stops the click.
+
+- `reader/ready_check.py` is the check, standard library only. Its rules are `data/domain/ready_rules.json`, with Boss's
+  answers: everyone needs a CV, Aadhaar, bank details and a photo; a welder also a WPQ; an overseas job also a passport; a
+  warning 30 days before a date.
+- The service has `POST /ready` and `POST /ready/xlsx` (an Excel list of three sheets: one row a worker, every dated
+  document soonest first, a summary by trade), and `/health` lists the ability `ready-check`. Calls were only added, so the
+  API stays 4. The start module's `CALLS` and the contract table follow.
+- On Boss's PC, `python reader/cv_read.py ready ...` makes the same Excel list from the kept records, the drafts and
+  `documents.json`, and prints counts only.
+
+**The branch** is `claude/ready-check`, started from W4's tip `4c6472b`, so it holds W1 to W4 too. Merging it brings all five.
+
+| Commit | What |
+| --- | --- |
+| `e46bc94` | Phase 1: the check, its rules and 49 tests |
+| `9e8d7d0` | Phase 2: the two calls, `/health`, the contract table and the start module, with their tests |
+| `1461dae` | Phase 3: `cv_read.py ready` and its 11 tests |
+| `68a873e` | Phase 4: the docs, D185, CLAUDE.md item 10 and the context file |
+| this section's commit | this section only |
+
+**The checks** ran at each phase's commit, in a fresh copy of the branch. At `68a873e`:
+
+- the unit tests: 1,268 run, 0 failures, 0 errors, 18 skipped, for the same seven reasons as on the W4 branch;
+- the validator: 12 files checked, 0 errors, 1 warning (task_04's V053, as before);
+- `vclc all`: all stages passed, and `dist/` is unchanged;
+- `gen_semantics_doc.py --check` and `gen_context.py --check`: up to date;
+- the start module's Node tests: 19 of 19 pass on Node 22 and on Node 16.17.1.
+
+Also:
+
+- **Planted bugs:** 18 in `ready_check.py` and 22 in the `ready` command, one at a time. The tests caught all 40.
+- **End to end:** the real service with a fresh key and one invented welder, through `/ready` and `/ready/xlsx`; then
+  `cv_read.py ready` on invented records. The answers held no identity digits, and the service kept nothing.
+
+**My own calls** (each is in D185 too):
+
+1. A needed item is OK only when its data was checked. ATHENA's own check counts only for the Aadhaar's last four (D158).
+2. An item that is not needed (a passport at home, a PAN, a trade test) is listed only when the worker has it, and never stops
+   "ready".
+3. The trade's words are found anywhere in the worker's trade, letters only, so "Pipewelder" needs a WPQ. That is the more
+   cautious reading.
+4. Of several WPQs the best one decides; of two equally good ones, the one that runs longest.
+5. No identity number is in any answer or list, not even a last four.
+6. The command:
+   - a kept record wins over the worker's draft;
+   - a worker marked Left is not listed;
+   - a worker with filed documents but no BF CV is listed, with nothing checked;
+   - a record that can't be read is left out and counted, and the exit code is then 1;
+   - without `documents.json`, no document counts as filed.
+
+**Questions for Boss**, each with my recommendation:
+
+1. Should an overseas job need a passport valid for at least 6 more months? *Recommendation:* yes. It is one rule in the file
+   and a few lines in the check.
+2. Should BlueForce ask "Not ready: mark anyway?" before the click? *Recommendation:* no. The list beside the button is
+   enough, and the click stays as it is.
+3. Does BlueForce know, for each worker, whether the next job is overseas? *Recommendation:* if not, let the person tick
+   "overseas job" in the box; until then a passport is asked for only when the job is known to be overseas.
+4. Do other trades need a certificate, such as a trade test? *Recommendation:* none until you name them. Each is one line in
+   the rules file.
+
+**Risks:**
+
+1. BlueForce's worker IDs and `documents.json`'s keys are not proven to be the same, and a worker written two ways (an `r-`
+   number in one file, a `BFID-` ID in another) counts as two. The command prints how many workers have no entry in
+   `documents.json` and how many filed workers have no BF CV, so a mismatch shows at once.
+2. Until `docs-apply` has filed real documents, Boss's PC has no `documents.json`, and the list says every document is
+   missing. The command says so in a line.
+3. The check sees only what the BF CV holds. A WPQ with no number is not counted, and a passport whose expiry date the
+   reader missed is "to check".
+
+**Review:** a self-review of the whole branch, by me. No second reviewer was used, because this session uses helpers
+only when Boss asks. It found nothing serious. The small points left, none of which blocks:
+
+1. `packaging/check_component.py` does not run `test_ready_check.py` from the private runtime. It does run
+   `test_cv_reader.py`, which calls `/ready` and `/ready/xlsx`, and whose health test fails if the rules file is missing.
+2. The CV counts as checked when a person checked any one field of the BF CV.
+3. A worker written two ways in different files counts as two (Risk 1 above).
+4. A folder read's drafts (one per file, not per worker) can't be used: each counts as a record that could not be read.
+   The guide says to use `read --manifest`.
+5. The Excel list stops at `athena_fill`'s limits (5,000 rows a sheet, 100,000 cells), about 5,000 workers with two dated
+   documents each, and says so in plain words.
+6. CLAUDE.md's repo-layout line for `cv_read.py` does not name `ready` (nor the other later commands).
+
+**For Claude on Boss's PC:**
+
+- Merge `claude/ready-check` after W1 to W4 (it holds them), into local `main` with `--no-ff`.
+- Run on Windows: the five checks; the Node tests on both versions; a fresh `build_component.py` build, which now carries
+  `ready_check.py` and `ready_rules.json`, then `check_component.py`.
+- Try `cv_read.py ready` on Boss's real kept records and drafts, with the list outside the repo. It prints counts only.
+- Wire BlueForce: `docs/athena-component.md`, "The work-ready check (D185)".
+- D185 is taken here. The next free number on Boss's PC is D186.
