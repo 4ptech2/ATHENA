@@ -11,6 +11,8 @@
                                                                                    the answers marked sure, by proof (D157)
     python reader/cv_read.py gate DIR/drafts.json --key answers.json --split split.json
                                                        which field kinds ATHENA may check by itself (D158); exit 1 if one no longer qualifies
+    python reader/cv_read.py ready --checked CHECKED_DIR --drafts DIR/drafts.json --documents documents.json --out DIR2
+                                                       the work-ready list (D185): DIR2/ready-YYYY-MM-DD.xlsx, counts printed
 
 `--key` holds what is known about each worker (a master list); `--checked` holds BF CVs a person checked, one
 <worker>.json each ({"saved": <BF CV>, "mobile": "..."}): every field of them is scored (D150). `split` gives each
@@ -38,6 +40,7 @@ import cv_checks  # noqa: E402
 import cv_fields  # noqa: E402
 import cv_text  # noqa: E402
 import ocr_rapid  # noqa: E402
+import ready_check  # noqa: E402
 
 REPO = HERE.parent
 ENGINE = "ATHENA CV reader"
@@ -571,6 +574,153 @@ def docs_score(args):
     return 0
 
 
+# ---- the work-ready list (D185) ----------------------------------------------------------------------------------------
+
+def ready(args):
+    """The work-ready list (D185): every worker kept, drafted or filed, checked against data/domain/ready_rules.json,
+    in --out as ready-YYYY-MM-DD.xlsx, never replacing a list. A kept record wins over the worker's draft, and a worker
+    docs-apply marked Left is not listed. It prints counts only. ATHENA marks nobody work-ready: a person does."""
+    if not args.checked and not args.drafts:
+        sys.exit("Give --checked, --drafts or both.")
+    out = outside_repo(args.out)
+    as_of = ready_check.day(args.as_of) if args.as_of else dt.date.today()
+    if as_of is None:
+        sys.exit("--as-of must be a date written YYYY-MM-DD.")
+    try:
+        rules = ready_check.load_rules()
+    except ready_check.ReadyError as problem:
+        sys.exit(str(problem))
+    if str(REPO / "compiler") not in sys.path:
+        sys.path.append(str(REPO / "compiler"))
+    try:
+        import openpyxl  # noqa: F401   (requirements.txt)
+        import athena_fill
+    except ImportError:
+        sys.exit("The work-ready list needs openpyxl: install requirements.txt.")
+    filed, left = _filed(args.documents) if args.documents else ({}, set())
+
+    def normal(entry):   # a record's worker, held to what /ready holds a worker to, or None when it can't be read
+        worker = entry.get("worker") if isinstance(entry, dict) else None
+        if not isinstance(worker, str) or not ready_check.WORKER.fullmatch(worker):
+            return None
+        try:
+            return ready_check.validate({"asOf": as_of.isoformat(), "workers": [
+                {**entry, "documents": filed.get(worker, []), "overseas": args.overseas}]})[1][0]
+        except ready_check.ReadyError:
+            return None
+
+    found, unread, no_cv = {}, 0, 0
+    for entry in (_kept(args.checked) if args.checked else []) + (_drafted(args.drafts) if args.drafts else []):
+        worker = entry.get("worker") if isinstance(entry, dict) else None
+        if isinstance(worker, str) and (worker in found or worker in left):
+            continue   # kept records come first, so a person's checks win over the draft; Left is not listed
+        one = normal(entry)
+        if one is None:
+            unread += 1
+        else:
+            found[worker] = one
+    no_entry = sum(1 for worker in found if worker not in filed) if args.documents else 0
+    for worker in sorted(set(filed) - set(found) - left):   # filed, but no BF CV was kept or drafted
+        one = normal({"worker": worker, "bfCv": {}})
+        if one is None:
+            unread += 1
+        else:
+            found[worker], no_cv = one, no_cv + 1
+    results = [ready_check.check(found[worker], rules, as_of) for worker in sorted(found)]
+    try:
+        data = athena_fill.workbook(ready_check.sheets(results))
+    except athena_fill.FillError as problem:
+        sys.exit(f"The list could not be made: {problem}")
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        sys.exit(f"{out} is not a folder ATHENA can write in.")
+    stem, n = f"ready-{as_of.isoformat()}", 1
+    while True:
+        target = out / (f"{stem}.xlsx" if n == 1 else f"{stem}-{n}.xlsx")
+        try:
+            with target.open("xb") as saved:
+                saved.write(data)
+            break
+        except FileExistsError:
+            n += 1
+    needed = Counter()
+    for result in results:
+        needed.update(result["counts"])
+    dated = Counter(item["status"] for result in results for item in result["items"])
+    ready_ones = sum(1 for result in results if result["ready"])
+    print(f"Workers: {len(results)} ({ready_ones} ready, {len(results) - ready_ones} not ready)")
+    print(f"Needed items not OK: {needed['missing']} missing, {needed['expired']} expired, "
+          f"{needed['expiring']} expiring, {needed['toCheck']} to check")
+    print(f"Dated documents: {dated['expiring']} expiring within {rules['warnDays']} days, {dated['expired']} expired")
+    if not args.documents:
+        print("No documents.json was given, so no document counts as filed.")
+    for label, count in (("Workers with no entry in documents.json", no_entry),
+                         ("Workers in documents.json with no BF CV", no_cv),
+                         ("Workers marked Left, not listed", len(left)),
+                         ("Records that could not be read, left out", unread)):
+        if count:
+            print(f"{label}: {count}")
+    print(f"The list: {target}")
+    return 1 if unread else 0
+
+
+def _kept(folder):
+    """The service's kept records (DIR/checked, D153) as workers: the BF CV a person saved and the fields checked;
+    None for a record that can't be read."""
+    if not Path(folder).is_dir():
+        sys.exit(f"{folder} is not a folder: give the service's folder of checked BF CVs.")
+    entries = []
+    for file in sorted(Path(folder).glob("*.json")):
+        try:
+            record = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            record = None
+        if not isinstance(record, dict) or not isinstance(record.get("saved"), dict):
+            entries.append(None)
+            continue
+        # "kronosChecked": the same list in a record kept before KRONOS was renamed ATHENA (D179)
+        athena, kronos = record.get("athenaChecked") or [], record.get("kronosChecked") or []
+        entries.append({"worker": record.get("id") or file.stem, "bfCv": record["saved"],
+                        "checked": record.get("checked") or {},
+                        "athenaChecked": athena + kronos if isinstance(athena, list) and isinstance(kronos, list)
+                        else None})
+    return entries
+
+
+def _drafted(path):
+    """The reader's drafts (`read`) as workers: no person checked them; ATHENA's own checks (extraction.checkedBy,
+    D158) count where the rules let them."""
+    try:
+        drafts = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sys.exit(f"{path} could not be read: give the drafts.json the read command wrote.")
+    if not isinstance(drafts, dict):
+        sys.exit(f"{path} is not a drafts file: give the drafts.json the read command wrote.")
+    entries = []
+    for worker, draft in sorted(drafts.items()):
+        extraction = draft.get("extraction") if isinstance(draft, dict) else None
+        by_athena = (extraction.get("checkedBy") if isinstance(extraction, dict) else None) or {}
+        if not isinstance(draft, dict) or not isinstance(by_athena, dict):
+            entries.append(None)
+            continue
+        entries.append({"worker": worker, "bfCv": draft.get("bfCv") or {}, "athenaChecked": list(by_athena)})
+    return entries
+
+
+def _filed(path):
+    """({worker: [the kinds filed]}, {workers marked Left}) from the documents.json docs-apply wrote (D166)."""
+    try:
+        workers = json.loads(Path(path).read_text(encoding="utf-8"))["workers"]
+        filed = {worker: list(dict.fromkeys(file["kind"] for file in info["files"]
+                                            if file.get("kind") in ready_check.KINDS))
+                 for worker, info in workers.items()}
+        left = {worker for worker, info in workers.items() if info.get("left") is True}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        sys.exit(f"{path} could not be read: give the documents.json docs-apply wrote.")
+    return filed, left
+
+
 # ---- the report --------------------------------------------------------------------------------------------------------
 
 def _table(sheet, title, rows, labels, key):
@@ -721,6 +871,13 @@ def main(argv=None):
     g.add_argument("drafts")
     g.add_argument("--key", required=True)
     g.add_argument("--split", required=True)
+    w = sub.add_parser("ready", help="the work-ready list, ready-YYYY-MM-DD.xlsx (D185); counts only")
+    w.add_argument("--checked", help="the service's folder of checked BF CVs (DIR/checked)")
+    w.add_argument("--drafts", help="the drafts.json the read command wrote")
+    w.add_argument("--documents", help="the documents.json docs-apply wrote: what each worker has filed")
+    w.add_argument("--overseas", action="store_true", help="every worker's job is overseas, so a passport is needed")
+    w.add_argument("--as-of", help="the day of the check, YYYY-MM-DD (default: today)")
+    w.add_argument("--out", required=True, help="a folder outside the repo for the list")
     args = parser.parse_args(argv)
     if args.command == "docs-apply":
         from doc_files import apply_review
@@ -738,7 +895,8 @@ def main(argv=None):
         return write_review(manifest_of(args), names, manifest_paths, cached_text, exe, lang, out, cache, kinds)
     if args.command == "docs-score":
         return docs_score(args)
-    return {"read": read, "score": score, "split": split, "coverage": coverage, "gate": gate}[args.command](args)
+    return {"read": read, "score": score, "split": split, "coverage": coverage, "gate": gate,
+            "ready": ready}[args.command](args)
 
 
 if __name__ == "__main__":

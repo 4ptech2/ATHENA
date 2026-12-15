@@ -89,7 +89,7 @@ def validate(body, today=None):
     if body.get("asOf") is None:
         as_of = today or dt.date.today()
     else:
-        as_of = _day(body["asOf"])
+        as_of = day(body["asOf"])
         if as_of is None:
             raise ReadyError("asOf must be a date written YYYY-MM-DD.")
     workers = body.get("workers")
@@ -250,19 +250,19 @@ def _dated(raw, by, warn, as_of, needs_date, detail=None):
         if needs_date:
             return _said("to-check", "Filed; its expiry date is not on the BF CV." + later, by, detail=detail)
         return _said("ok" if by else "to-check", "No expiry date on the BF CV." + later, by, detail=detail)
-    day = _day(raw.strip() if isinstance(raw, str) else raw)
-    if day is None:
+    when = day(raw.strip() if isinstance(raw, str) else raw)
+    if when is None:
         return _said("to-check", "Its expiry date on the BF CV can't be read." + later, by, detail=detail)
-    days = (day - as_of).days
+    days = (when - as_of).days
     if days < 0:
-        status, why = "expired", f"Expired on {day.isoformat()}, {_days(-days)} ago."
+        status, why = "expired", f"Expired on {when.isoformat()}, {_days(-days)} ago."
     elif days == 0:
         status, why = "expiring", "Expires today."
     elif days <= warn:
-        status, why = "expiring", f"Expires on {day.isoformat()}, in {_days(days)}."
+        status, why = "expiring", f"Expires on {when.isoformat()}, in {_days(days)}."
     else:
-        status, why = ("ok" if by else "to-check"), f"Valid until {day.isoformat()}."
-    return _said(status, why + later, by, day.isoformat(), days, detail)
+        status, why = ("ok" if by else "to-check"), f"Valid until {when.isoformat()}."
+    return _said(status, why + later, by, when.isoformat(), days, detail)
 
 
 def _missing(name):
@@ -315,15 +315,15 @@ def _items(value, where):
     return list(value)
 
 
-def _day(value):
+def day(value):
     """The date of text written YYYY-MM-DD (from 1900 on, as Excel holds dates), or None."""
     if not isinstance(value, str) or not ISO.fullmatch(value):
         return None
     try:
-        day = dt.date.fromisoformat(value)
+        when = dt.date.fromisoformat(value)
     except ValueError:
         return None
-    return day if day.year >= 1900 else None
+    return when if when.year >= 1900 else None
 
 
 def _days(count):

@@ -3,8 +3,10 @@
 Every worker, name and number here is invented. The rules are Boss's of 15 Dec 2026: everyone needs a CV, Aadhaar,
 bank details and a photo; a welder also a WPQ; a passport only for an overseas job; warn 30 days before expiry.
 """
+import contextlib
 import copy
 import datetime as dt
+import io
 import json
 import sys
 import tempfile
@@ -468,6 +470,166 @@ class Sheets(unittest.TestCase):
         self.assertEqual(book.sheetnames, ["Ready list", "Expiry dates", "Summary"])
         self.assertEqual(book["Expiry dates"]["E2"].value.date(), dt.date(2026, 12, 1))
         self.assertEqual(book["Summary"]["A5"].value, "All workers")
+
+
+
+class Command(unittest.TestCase):
+    """`cv_read.py ready` (D185): the list on Boss's PC from the service's kept records, the reader's drafts and
+    docs-apply's documents.json. Every record here is invented."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import openpyxl  # noqa: F401
+        except ImportError as missing:
+            raise unittest.SkipTest(f"the Excel list needs {missing.name}")
+        import cv_read
+        cls.cv_read = cv_read
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        kept = self.folder / "checked"
+        kept.mkdir()
+        # a person checked the BF CV; ATHENA checked the Aadhaar's last 4 in a record kept before D179 ("kronosChecked")
+        (kept / "BFID-00-00001.json").write_text(json.dumps({
+            "id": "BFID-00-00001", "at": "2026-12-10T10:00:00",
+            "saved": bf_cv(personal={"firstName": "Asha", "lastName": "Sample"}),
+            "checked": {"personal.firstName": person()}, "kronosChecked": ["ids.Aadhaar.last4"]}), encoding="utf-8")
+        draft = {"mobile": "", "files": [], "pageCount": 1, "problems": [], "extraction": {"fields": {}}}
+        athena = {"ids.Aadhaar.last4": {"by": "ATHENA", "proof": "two documents agree", "master": "agrees"}}
+        (self.folder / "drafts.json").write_text(json.dumps({
+            "BFID-00-00001": {**draft, "bfCv": bf_cv(personal={"firstName": "Draft", "lastName": "Only"})},
+            "BFID-00-00002": {**draft, "extraction": {"fields": {}, "checkedBy": athena}, "bfCv": bf_cv(
+                trade="Welder", personal={"firstName": "Bala", "lastName": "Sample"},
+                ids=[{"type": "Aadhaar", "last4": "0124"},
+                     {"type": "Passport", "last4": "7781", "expiryDate": "2027-01-05"}])},
+            "BFID-00-00003": {**draft, "bfCv": bf_cv(personal={"firstName": "Chandra", "lastName": "Sample"})},
+            "BFID-00-00004": {**draft, "bfCv": bf_cv(personal={"firstName": "Devi", "lastName": "Sample"})}}),
+            encoding="utf-8")
+
+        def filed(*kinds, left=False):
+            return {"folders": ["invented"], "left": left,
+                    "files": [{"path": f"invented/{n}.pdf", "name": f"{n}.pdf", "kind": kind}
+                              for n, kind in enumerate(kinds)]}
+        (self.folder / "documents.json").write_text(json.dumps({"workers": {
+            "BFID-00-00001": filed("CV", "Aadhaar", "Bank", "Photo"),
+            "BFID-00-00002": filed("CV", "Aadhaar", "Passport"),
+            "BFID-00-00003": filed("CV", left=True),
+            # "Selfie": a kind the check does not know, which is left out
+            "BFID-00-00005": filed("CV", "Photo", "Photo", "Selfie")}}), encoding="utf-8")
+        self.out = self.folder / "lists"
+
+    def run_ready(self, *extra, sources=("checked", "drafts", "documents")):
+        args = ["ready", "--as-of", "2026-12-15", "--out", str(self.out), *extra]
+        for source in sources:
+            args += [f"--{source}", str(self.folder / ("checked" if source == "checked" else f"{source}.json"))]
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            code = self.cv_read.main(args)
+        return code, printed.getvalue().splitlines()
+
+    def rows(self, path, sheet):
+        import openpyxl
+        book = openpyxl.load_workbook(path)
+        return [[("" if cell is None else cell) for cell in row] for row in book[sheet].iter_rows(min_row=2,
+                                                                                               values_only=True)]
+
+    def test_the_counts_and_the_list(self):
+        code, lines = self.run_ready()
+        self.assertEqual(code, 0)
+        target = self.out / "ready-2026-12-15.xlsx"
+        self.assertEqual(lines, [
+            "Workers: 4 (1 ready, 3 not ready)",
+            "Needed items not OK: 9 missing, 0 expired, 0 expiring, 2 to check",
+            "Dated documents: 1 expiring within 30 days, 0 expired",
+            "Workers with no entry in documents.json: 1",
+            "Workers in documents.json with no BF CV: 1",
+            "Workers marked Left, not listed: 1",
+            f"The list: {target}"])
+        self.assertEqual(self.rows(target, "Ready list"), [
+            ["BFID-00-00001", "Asha Sample", "Fitter", "Yes", "", "", "", ""],
+            ["BFID-00-00002", "Bala Sample", "Welder", "No", "Bank, Photo, WPQ", "", "", "CV"],
+            ["BFID-00-00004", "Devi Sample", "Fitter", "No", "CV, Aadhaar, Bank, Photo", "", "", ""],
+            ["BFID-00-00005", "", "", "No", "Aadhaar, Bank", "", "", "CV"]])
+        expiry = self.rows(target, "Expiry dates")
+        self.assertEqual(len(expiry), 1)
+        self.assertEqual(expiry[0][:4] + expiry[0][5:], ["BFID-00-00002", "Bala Sample", "Passport", "No", 21,
+                                                          "Expiring"])
+
+    def test_only_counts_are_printed(self):
+        _, lines = self.run_ready()
+        for word in ("BFID", "Asha", "Bala", "Devi", "Chandra", "0124", "7781"):
+            self.assertNotIn(word, "\n".join(lines[:-1]))
+
+    def test_a_kept_record_wins_over_the_draft(self):
+        self.run_ready()
+        first = self.rows(self.out / "ready-2026-12-15.xlsx", "Ready list")[0]
+        self.assertEqual(first[:4], ["BFID-00-00001", "Asha Sample", "Fitter", "Yes"])
+
+    def test_a_second_list_never_replaces_the_first(self):
+        self.run_ready()
+        first = (self.out / "ready-2026-12-15.xlsx").read_bytes()
+        code, lines = self.run_ready("--overseas")
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[-1], f"The list: {self.out / 'ready-2026-12-15-2.xlsx'}")
+        self.assertEqual((self.out / "ready-2026-12-15.xlsx").read_bytes(), first)
+
+    def test_an_overseas_job_needs_the_passport(self):
+        self.run_ready("--overseas")
+        rows = self.rows(self.out / "ready-2026-12-15.xlsx", "Ready list")
+        self.assertEqual(rows[0][3:6], ["No", "Passport", ""])
+        self.assertEqual(rows[1][4:7], ["Bank, Photo, WPQ", "", "Passport"])
+
+    def test_without_documents_json_nothing_counts_as_filed(self):
+        code, lines = self.run_ready(sources=("checked", "drafts"))
+        self.assertEqual(code, 0)
+        self.assertIn("No documents.json was given, so no document counts as filed.", lines)
+        rows = self.rows(self.out / "ready-2026-12-15.xlsx", "Ready list")
+        self.assertEqual([row[0] for row in rows], [f"BFID-00-0000{n}" for n in (1, 2, 3, 4)])
+        self.assertEqual(rows[0][3:5], ["No", "CV, Aadhaar, Bank, Photo"])
+
+    def test_a_record_that_can_t_be_read_is_counted_and_the_rest_are_listed(self):
+        (self.folder / "checked" / "BFID-00-00009.json").write_text("not a record", encoding="utf-8")
+        (self.folder / "checked" / "BFID-00-00008.json").write_text(json.dumps(
+            {"id": "BFID-00-00008", "saved": {}, "checked": {"personal.firstName": {"by": "BF OBS"}}}),
+            encoding="utf-8")
+        (self.folder / "checked" / "BFID-00-00007.json").write_text(json.dumps({"id": "BFID-00-00007"}),
+                                                                    encoding="utf-8")
+        code, lines = self.run_ready()
+        self.assertEqual(code, 1)
+        self.assertIn("Records that could not be read, left out: 3", lines)
+        self.assertEqual(len(self.rows(self.out / "ready-2026-12-15.xlsx", "Ready list")), 4)
+
+    def test_either_source_alone_is_enough(self):
+        for sources, workers in ((("drafts", "documents"), (1, 2, 4, 5)), (("checked", "documents"), (1, 2, 5))):
+            with self.subTest(sources=sources):
+                self.out = self.folder / "-".join(sources)
+                code, _ = self.run_ready(sources=sources)
+                self.assertEqual(code, 0)
+                rows = self.rows(self.out / "ready-2026-12-15.xlsx", "Ready list")
+                self.assertEqual([row[0] for row in rows], [f"BFID-00-0000{n}" for n in workers])
+
+    def test_the_list_is_never_written_inside_the_repo(self):
+        self.out = ROOT / "data" / "ready-lists-never"
+        with self.assertRaises(SystemExit) as stop:
+            self.run_ready()
+        self.assertIn("inside the repo", str(stop.exception.code))
+        self.assertFalse(self.out.exists())
+
+    def test_kept_records_or_drafts_are_needed(self):
+        with self.assertRaises(SystemExit) as stop:
+            self.run_ready(sources=("documents",))
+        self.assertIn("--checked", str(stop.exception.code))
+        self.assertFalse(self.out.exists())
+
+    def test_a_day_that_can_t_be_read_is_refused(self):
+        for day in ("2026-13-01", "15/12/2026", "1899-12-31"):
+            with self.subTest(day=day), self.assertRaises(SystemExit) as stop:
+                self.run_ready("--as-of", day)
+            self.assertIn("YYYY-MM-DD", str(stop.exception.code))
+        self.assertFalse(self.out.exists())
 
 
 if __name__ == "__main__":
