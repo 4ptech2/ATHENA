@@ -176,7 +176,8 @@ reader/              the CV reader (D149, D150): cv_text.py (PDF, photo, Word to
                      worker's documents), cv_read.py (the command line: read, split into halves, score),
                      ocr_rapid.py (the optional second engine, RapidOCR, D151), cv_service.py (the reader as a service
                      on 127.0.0.1 for BlueForce, D153, `docs/cv-reader-service.md`; its Excel and Word copies are
-                     compiler/athena_fill.py, D156);
+                     compiler/athena_fill.py, D156); ready_check.py (what a worker still lacks before "Mark work-ready",
+                     its rules in data/domain/ready_rules.json, D185);
                      its dependencies are in requirements-reader.txt and, optional, requirements-reader-ocr2.txt
 train/               code only, no model loaded or downloaded (D124): prompts.py, make_dataset.py (the chat dataset from data/verified
                      and `vclc datagen`, into the git-ignored dist/train), grammar_gbnf.py + vcl.gbnf (VCL's grammar for llama.cpp, D127),
@@ -546,10 +547,15 @@ Next, in order (`docs/vcl-mvp-plan.md` calls them items 4, 5, 5b, 6-7 and 9):
    KB-5 to KB-7 are designed in `docs/athena-in-blueforce-later.md` (D184): the package, a clean computer and updates, with
    questions for Boss. ATHENA's abilities run only on 64-bit Windows 10 or later PCs (Boss, 14 Dec 2026); the server and older PCs
    run BlueForce without them.
+   The work-ready check is built (D185, Boss's choice, 15 Dec 2026): before a person clicks "Mark work-ready", ATHENA lists what
+   each worker still lacks: a document missing, a date expired or expiring within 30 days, or data nobody checked
+   (`reader/ready_check.py`, rules in `data/domain/ready_rules.json`). BlueForce asks `POST /ready` and `/ready/xlsx`; Boss's PC
+   has `cv_read.py ready`. ATHENA never marks a worker ready.
    An away session (Claude Code on the web, on the public repo `4ptech2/ATHENA`, a copy of this main; Boss, 14 Dec 2026) works from
    `docs/away-session-2026-12-14.md`: W1 the filer's guard for `athena\` (D181), W2 KB-2's ATHENA side (D182), W3 Help and
    "Suggest for the corpus" for the macro maker (D183), W4 the KB-5 to KB-7 designs (D184), each on its own `claude/` branch,
-   merged here after review. Next free decision number on this PC: D185.
+   merged here after review. After the hand-back the same session built the work-ready check (D185) on `claude/ready-check`,
+   started from W4's branch. Next free decision number on this PC: D186.
 
 Update this section at the end of every session, and keep `docs/kgc-athena-context.md` (the
 context file Boss gives to other Claude chats) in step with it: edit its sections 1 to 12 by hand,

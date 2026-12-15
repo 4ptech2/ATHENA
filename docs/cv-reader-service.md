@@ -66,12 +66,13 @@ The service listens on `127.0.0.1` only (default port 5185): nothing on the netw
 BlueForce's server on the same PC, never from client PCs. All bodies are JSON, UTF-8.
 
 `GET /health` → `200 {"ok": true, "api": 4, "engine": "ATHENA CV reader", "ocr": ["Tesseract", "RapidOCR"], "busy": false,
-"fill": ["xlsx", "docx"], "commit": "<40 hex characters>", "abilities": ["cv-reading", "copies"], "pid": 4321}`
+"fill": ["xlsx", "docx"], "commit": "<40 hex characters>", "abilities": ["cv-reading", "copies", "ready-check"],
+"pid": 4321}`
 (`fill` is empty when this PC cannot make the files; `/read` works the same either way). Since D182 it also says what this
 ATHENA is: `commit`, the git commit of its code (from `athena\MANIFEST.json` inside BlueForce, from git in a checkout, else
-`null`); `abilities`, what this copy can do (`cv-reading`, and `copies` only when it can make the Excel and Word files; planned:
-`documents` in KB-4 and `macro` in KB-3, added when built); and `pid`, its own process. The fields were added and nothing
-changed, so the API stays 4.
+`null`); `abilities`, what this copy can do (`cv-reading`, `copies` only when it can make the Excel and Word files, and
+`ready-check` when the work-ready rules were read, D185; planned: `documents` in KB-4 and `macro` in KB-3, added when built);
+and `pid`, its own process. The fields and calls were added and nothing changed, so the API stays 4.
 
 **Started by BlueForce (KB-2, D182).** Inside BlueForce, the launcher starts the service with `blueforce/athena_start.mjs`
 (`docs/athena-component.md`, "How BlueForce starts it"): a fresh key at every start through `--token-file`, and `--parent-pid`,
@@ -150,11 +151,52 @@ Every field must be given; a file with a gap is refused. `personal` needs at lea
 are in `compiler/athena_fill.py`. Both answers are `200 {"data": "<base64 of the file>"}`. The files are made in memory:
 the service keeps nothing of the request.
 
+`POST /ready` (D185): what each worker still lacks before a person clicks "Mark work-ready". BlueForce sends what it holds;
+ATHENA reads no file and keeps nothing.
+
+```json
+{"asOf": "2026-12-15",
+ "workers": [{"worker": "BFID-00-00042", "bfCv": { "...the saved or draft BF CV...": "" },
+              "documents": ["CV", "Aadhaar", "Bank", "Photo"],
+              "checked": { "personal.firstName": {"by": "BF OBS", "at": "2026-12-10T10:00:00Z", "changed": false} },
+              "athenaChecked": ["ids.Aadhaar.last4"], "overseas": false, "trade": "Welder"}]}
+```
+
+- `asOf` (optional): the day of the check, `YYYY-MM-DD`; without it, today on this PC.
+- `worker`: letters, digits, `-` and `_`, at most 64. `bfCv`: the worker's BF CV, saved or draft.
+- `documents`: the kinds filed for the worker, in DS-4's names (`CV`, `Aadhaar`, `PAN`, `Passport`, `Driving licence`,
+  `Voter / ration card`, `Certificate`, `Bank`, `ESIC`, `UAN / PF`, `Photo`, `Welding photo`, `Other`); `[]` when none.
+- `checked` (optional): a person's checks, held to the rules of `/checked`. `athenaChecked` (optional): the paths ATHENA
+  checked (the keys of `/read`'s `extraction.checkedBy`).
+- `overseas` (optional): the job is overseas, so a passport is needed. `trade` (optional): the job's trade; without it, the BF
+  CV's.
+- At most 5,000 workers a request.
+
+→ `200 {"asOf", "results": [{"worker", "name", "trade", "overseas", "ready", "counts": {"ok", "missing", "expired",
+"expiring", "toCheck"}, "items": [{"item", "required", "status", "why", "checkedBy", "date", "days", "detail"}]}]}`
+
+- Each item is one of CV, Aadhaar, Bank, Photo, Passport, PAN, WPQ, Trade test and IBR.
+- `status` is the first of these that applies: `missing`; `expired`; `expiring` (within 30 days); `to-check` (nobody checked
+  its data, or a needed date is absent or can't be read); `ok`. `why` says it in plain words, as "Expires on 2027-01-05, in
+  21 days."
+- `ready` is true only when every needed item is `ok`. `counts` counts the needed items only.
+- An item that is not needed is listed only when the worker has it, and it never stops `ready`.
+- The answer holds no identity number, not even a last four.
+
+What is needed is in `data/domain/ready_rules.json` (Boss, 15 Dec 2026): everyone a CV, Aadhaar, bank details and a photo; a
+welder also a WPQ (the trade's words are found in the worker's trade, so "Pipe Welder" needs one); an overseas job also a
+passport. ATHENA's own check counts only for the Aadhaar's last four (D158). **ATHENA never marks a worker work-ready and
+never stops the click:** show the list beside the button.
+
+`POST /ready/xlsx` (D185): the same body → `200 {"asOf", "data": "<base64 .xlsx>"}`. The list has three sheets: one row a
+worker, every dated document soonest first, and a summary by trade. It needs `copies` as well as `ready-check`.
+
 **Errors** are `{"error": "<plain words>"}` with 400 (a bad request), 401 (token missing or wrong), 403 (a file outside
-the roots, or a browser page not allowed), 404, 411, 413 (too big), 415 (not JSON, or a file type it doesn't read) or
-500. **Reading takes time:** a page of PDF text is instant, a scan or photo about 7 seconds a page with both engines, so
-a worker's folder can take a minute or two. The masked text of every file is kept (by the file's SHA-256), so a file
-read once comes back at once. One request is read at a time; `/health` answers meanwhile (`busy`).
+the roots, or a browser page not allowed), 404, 411, 413 (too big), 415 (not JSON, or a file type it doesn't read), 500
+or 501 (this copy can't do it: `copies` or `ready-check` is not in `abilities`). **Reading takes time:** a page of PDF
+text is instant, a scan or photo about 7 seconds a page with both engines, so a worker's folder can take a minute or two.
+The masked text of every file is kept (by the file's SHA-256), so a file read once comes back at once. One request is read
+at a time; `/health` answers meanwhile (`busy`).
 
 ## Calling it from the network-app server
 
@@ -230,8 +272,29 @@ service doesn't answer, treat the CV as unread (needs typing): BlueForce must wo
 - Nothing goes on the internet: no cloud OCR, nothing downloaded at run time. The service's log lists only the method,
   path and status of each request, never a name or a file.
 - The Excel and Word copies are made from what BlueForce sends and handed straight back: nothing is written.
+- The work-ready check (D185) keeps nothing either. Its answer and its Excel list hold names and BF IDs, never an identity
+  number; `cv_read.py ready` writes its list only outside the repo and outside `athena\`, and prints counts only.
 - A browser page may call it only if its address is given with `--allow-origin` (Server Test on Boss's PC uses
   `http://localhost:5182`); requests must name `127.0.0.1` or `localhost`.
+
+## The work-ready list on Boss's PC (D185)
+
+The same check runs without BlueForce, on what Boss's PC already holds:
+
+```
+python reader/cv_read.py ready --checked DATA\checked --drafts DIR\drafts.json --documents WORKERS\documents.json --out LISTS
+```
+
+- `--checked`: the service's kept records, the BF CVs a person checked. `--drafts`: what `read --manifest` drafted, one
+  draft a worker (a folder read drafts one a file, and those are not workers). A worker in both is judged by the kept
+  record. At least one of the two is needed. A worker is matched by the same key in every file: a worker written two ways
+  (an `r-` number in one file, a `BFID-` ID in another) counts as two, and the counts below show it.
+- `--documents`: the `documents.json` that `docs-apply` wrote: what each worker has filed. A worker it marks Left is not
+  listed. Without it, no document counts as filed.
+- `--overseas`: every worker's job is overseas, so a passport is needed. `--as-of YYYY-MM-DD`: another day than today.
+- It writes `LISTS\ready-YYYY-MM-DD.xlsx` (never over an earlier list: the next is `-2`), the same three sheets as
+  `/ready/xlsx`, and prints counts only: workers ready and not, needed items not OK, documents expiring within 30 days,
+  workers with no filed documents or no BF CV, and records that could not be read (then the exit code is 1).
 
 ## Where it runs today
 

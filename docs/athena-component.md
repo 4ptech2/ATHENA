@@ -161,6 +161,23 @@ it can make the files, `ready-check` when the work-ready rules were read (D185);
 they are built) and its own process (`pid`), so BlueForce shows only those (built in KB-2, D182; the fields and calls were added,
 so the API stays 4). The Excel ready list needs `copies` as well as `ready-check`.
 
+## The work-ready check (D185)
+
+Before a person clicks "Mark work-ready" (still a person's click, D158), BlueForce shows what the worker still lacks. It shows
+this only when `/health` lists `ready-check`; the Excel list also needs `copies`. The shapes are in `docs/cv-reader-service.md`.
+
+- **Beside "Mark work-ready":** a small box, filled from `/athena/ready` through KB-2's proxy with the worker's BF CV, the kinds
+  filed for them, a person's checks and ATHENA's own (the keys of `extraction.checkedBy`). Each needed item shows its status and
+  its `why`.
+- **`overseas`** comes from the job the worker is going to, when BlueForce knows it; otherwise it is false.
+- **A "Ready list" button** on the workforce list asks `/athena/ready/xlsx` for every worker and saves the Excel file where the
+  person chooses.
+- **The click is never stopped, and ATHENA marks nobody:** the box only says what is left. When ATHENA is not running, the box
+  says so and the button works as before.
+- What is needed is `data/domain/ready_rules.json` (Boss, 15 Dec 2026): everyone a CV, Aadhaar, bank details and a photo; a
+  welder also a WPQ; an overseas job also a passport; a warning 30 days before a date. It travels in `athena\`, so a change to
+  it reaches every PC with an update.
+
 ## The macro maker's AI step
 
 Where Claude Code is installed and signed in, the macro maker asks it as ATHENA.exe does (D147). Elsewhere it shows the text to copy
