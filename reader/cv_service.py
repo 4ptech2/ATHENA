@@ -17,6 +17,11 @@
     POST /fill/xlsx  {"sheets": [{"name", "columns", "rows"}]} -> {"data": "<base64 .xlsx>"}
     POST /fill/docx  {"template": "bf-cv", "fields", "tables", "keeps"} -> {"data": "<base64 .docx>"}
                    (compiler/athena_fill.py, D156: made in memory; nothing of the request is read from disk or kept)
+    POST /ready    {"asOf": "2026-12-15", "workers": [{"worker": "<id>", "bfCv": <BF CV>, "documents": ["CV", ...],
+                    "checked": <CheckedFields>, "athenaChecked": [...], "overseas": false, "trade": "Welder"}]}
+                   -> {"asOf", "results": [{"worker", "name", "trade", "overseas", "ready", "counts", "items"}]}
+    POST /ready/xlsx  the same body -> {"asOf", "data": "<base64 .xlsx>"}: the ready list, expiry dates and summary
+                   (reader/ready_check.py, D185: what each worker lacks before "Mark work-ready"; nothing is kept)
 
 `extraction` is BlueForce's AiExtraction (apps/web/src/domain/aiExtraction.ts): at, engine, pagesRead, fields (a field
 path to "high", "low" or "missing"), proof (a "high" field's strong proof: documents-agree, check-digit or
@@ -53,6 +58,7 @@ sys.path.append(str(HERE.parent / "compiler"))
 import cv_checks  # noqa: E402
 import cv_read  # noqa: E402
 import cv_text  # noqa: E402
+import ready_check  # noqa: E402
 
 try:   # the Excel and Word copies need compiler/ and openpyxl beside the reader; reading works without them
     import openpyxl  # noqa: E402, F401
@@ -63,9 +69,10 @@ except ImportError:
 API = 4   # 2: /fill/xlsx and /fill/docx; 3 (D158): "known" in /read, checkedBy in its answer, "kronosChecked" in /checked;
           # 4 (D179, KRONOS renamed ATHENA): "athenaChecked", and checkedBy's "by" is "ATHENA" ("kronosChecked" still read)
 # Every call served, and the Reader method that answers it. docs/athena-component.md (D178) lists the same calls as built;
-# tests/test_athena_component.py keeps the two in step.
+# tests/test_athena_component.py keeps the two in step. /ready and /ready/xlsx (D185) are calls added, so the API stays 4.
 GET_ROUTES = {"/health": "health"}
-POST_ROUTES = {"/read": "read", "/checked": "keep_checked", "/fill/xlsx": "fill_xlsx", "/fill/docx": "fill_docx"}
+POST_ROUTES = {"/read": "read", "/checked": "keep_checked", "/fill/xlsx": "fill_xlsx", "/fill/docx": "fill_docx",
+               "/ready": "ready", "/ready/xlsx": "ready_xlsx"}
 PORT = 5185
 MAX_BODY = 64 * 1024 * 1024     # bytes: a worker's files, sent as base64
 MAX_FILES = 40
@@ -149,7 +156,8 @@ def _masked(value):
 class Reader:
     """What the service does, apart from HTTP."""
 
-    def __init__(self, data, roots=(), exe=None, lang="eng", rapid=False, max_pages=cv_text.MAX_PAGES, checked=None):
+    def __init__(self, data, roots=(), exe=None, lang="eng", rapid=False, max_pages=cv_text.MAX_PAGES, checked=None,
+                 rules=ready_check.RULES):
         self.data = cv_read.outside_repo(data)
         self.cache, self.uploads = self.data / "text", self.data / "uploads"
         self.checked = cv_read.outside_repo(checked) if checked else self.data / "checked"
@@ -161,14 +169,19 @@ class Reader:
         self.exe, self.lang, self.rapid, self.max_pages = exe, lang, rapid, max_pages
         self.lock = threading.Lock()
         self.commit = commit()   # the code this process loaded: worked out once
+        try:   # the work-ready check (D185): read once; when its rules can't be read, it is off and not listed
+            self.rules, self.rules_problem = ready_check.load_rules(rules), None
+        except ready_check.ReadyError as problem:
+            self.rules, self.rules_problem = None, str(problem)
 
     def health(self):
         ocr = (["Tesseract", "RapidOCR"] if self.rapid else ["Tesseract"]) if self.exe else []
-        # abilities (D182): only what this copy can do, so BlueForce shows only that. Planned: "documents" (KB-4) and
-        # "macro" (KB-3), added when they are built.
+        # abilities (D182): only what this copy can do, so BlueForce shows only that. "ready-check" (D185) when the
+        # work-ready rules were read. Planned: "documents" (KB-4) and "macro" (KB-3), added when they are built.
+        abilities = ["cv-reading"] + (["copies"] if athena_fill else []) + (["ready-check"] if self.rules else [])
         return {"ok": True, "api": API, "engine": cv_read.ENGINE, "ocr": ocr, "busy": self.lock.locked(),
                 "fill": ["xlsx", "docx"] if athena_fill else [], "commit": self.commit,
-                "abilities": ["cv-reading", "copies"] if athena_fill else ["cv-reading"], "pid": os.getpid()}
+                "abilities": abilities, "pid": os.getpid()}
 
     def _filled(self, make, body):
         if not athena_fill:
@@ -184,6 +197,21 @@ class Reader:
 
     def fill_docx(self, body):
         return self._filled("document", body)
+
+    def ready(self, body):
+        """What each worker still lacks before a person marks them work-ready (D185). Nothing is read or kept."""
+        if self.rules is None:
+            raise Refused(501, f"The work-ready check is off: {self.rules_problem}")
+        try:
+            as_of, workers = ready_check.validate(body)
+        except ready_check.ReadyError as error:
+            raise Refused(400, str(error)) from None
+        return {"asOf": as_of.isoformat(), "results": [ready_check.check(one, self.rules, as_of) for one in workers]}
+
+    def ready_xlsx(self, body):
+        """The same check as an Excel list: the ready list, the expiry dates and a summary by trade (D185)."""
+        answer = self.ready(body)
+        return {"asOf": answer["asOf"], **self._filled("workbook", ready_check.sheets(answer["results"]))}
 
     def _under_root(self, given):
         path = Path(given)

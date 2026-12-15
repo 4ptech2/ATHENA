@@ -25,7 +25,8 @@ export const PORT = 5185;
 export const API = Object.freeze([4]);   // the API versions of reader/cv_service.py this module knows
 // The calls BlueForce's page may make through proxy(): the built calls of the contract (docs/athena-component.md),
 // as reader/cv_service.py serves them. tests/test_athena_start.py keeps the three in step.
-export const CALLS = Object.freeze(['GET /health', 'POST /read', 'POST /checked', 'POST /fill/xlsx', 'POST /fill/docx']);
+export const CALLS = Object.freeze(['GET /health', 'POST /read', 'POST /checked', 'POST /fill/xlsx', 'POST /fill/docx',
+  'POST /ready', 'POST /ready/xlsx']);
 export const MAX_BODY = 64 * 1024 * 1024;   // bytes, as reader/cv_service.py's MAX_BODY
 const RUN_FILE = 'athena-run.json';
 const KEY_FILE = /^athena-key-[0-9a-f]{16}\.txt$/;

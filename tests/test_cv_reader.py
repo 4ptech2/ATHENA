@@ -1152,9 +1152,9 @@ class Service(unittest.TestCase):
         self.token = None
         self.start()
 
-    def start(self, token=None):
+    def start(self, token=None, **options):
         import threading
-        self.reader = self.cv_service.Reader(self.folder / "data", [self.root])
+        self.reader = self.cv_service.Reader(self.folder / "data", [self.root], **options)
         self.server = self.cv_service.serve(self.reader, 0, [self.ORIGIN], token, log=False)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -1183,7 +1183,7 @@ class Service(unittest.TestCase):
         self.assertEqual((answer["ok"], answer["api"], answer["engine"], answer["fill"]),
                          (True, 4, "ATHENA CV reader", ["xlsx", "docx"]))
         # D182: what this ATHENA is, so BlueForce shows only what it can do and stops only the process ATHENA names
-        self.assertEqual((answer["abilities"], answer["pid"]), (["cv-reading", "copies"], os.getpid()))
+        self.assertEqual((answer["abilities"], answer["pid"]), (["cv-reading", "copies", "ready-check"], os.getpid()))
         self.assertTrue(answer["commit"] is None or re.fullmatch(r"[0-9a-f]{40}([0-9a-f]{24})?", answer["commit"]))
 
     def test_health_names_the_commit_of_a_checkout(self):   # D182
@@ -1427,6 +1427,72 @@ class Service(unittest.TestCase):
         self.assertEqual(self.call("POST", "/fill/xlsx", sheet, headers={"Origin": "http://elsewhere.invalid"})[0], 403)
         self.assertEqual(self.call("POST", "/fill/xlsx", sheet, headers={"Host": "elsewhere.invalid"})[0], 400)
         self.assertEqual(kept(), before)
+
+    @staticmethod
+    def ready_body():   # D185: an invented welder, as BlueForce sends one
+        return {"asOf": "2026-12-15", "workers": [{
+            "worker": "BFID-00-00042", "documents": ["CV", "Aadhaar", "Bank", "Photo"],
+            "bfCv": {"trade": "Welder", "personal": {"firstName": "Sample", "lastName": "Tester"},
+                     "ids": [{"type": "Aadhaar", "last4": "0124"}],
+                     "wpqs": [{"number": "WQ-1001", "issuedBy": "", "expiryDate": "2027-01-05",
+                               "details": {"process": "GTAW", "position": "6G"}}]},
+            "checked": {"personal.firstName": {"by": "BF OBS", "at": "2026-12-10T10:00:00Z", "changed": False}},
+            "athenaChecked": ["ids.Aadhaar.last4"]}]}
+
+    def test_the_work_ready_check(self):   # D185: what a worker lacks, and the Excel list; nothing is kept
+        def kept():
+            return sorted(p.relative_to(self.folder).as_posix() for p in (self.folder / "data").rglob("*"))
+
+        before = kept()
+        status, answer, _ = self.call("POST", "/ready", self.ready_body())
+        self.assertEqual(status, 200, answer)
+        (result,) = answer["results"]
+        self.assertEqual((answer["asOf"], result["worker"], result["ready"]), ("2026-12-15", "BFID-00-00042", False))
+        self.assertEqual(result["counts"], {"ok": 4, "missing": 0, "expired": 0, "expiring": 1, "toCheck": 0})
+        self.assertEqual({item["item"]: item["status"] for item in result["items"]},
+                         {"CV": "ok", "Aadhaar": "ok", "Bank": "ok", "Photo": "ok", "WPQ": "expiring"})
+        self.assertNotIn("0124", json.dumps(answer))
+        status, answer, _ = self.call("POST", "/ready/xlsx", self.ready_body())
+        self.assertEqual(status, 200, answer)
+        import openpyxl
+        book = openpyxl.load_workbook(io.BytesIO(base64.b64decode(answer["data"])))
+        self.assertEqual((answer["asOf"], book.sheetnames), ("2026-12-15", ["Ready list", "Expiry dates", "Summary"]))
+        self.assertEqual([book["Ready list"][cell].value for cell in ("A2", "B2", "D2", "G2")],
+                         ["BFID-00-00042", "Sample Tester", "No", "WPQ"])
+        self.assertEqual(book["Expiry dates"]["C2"].value, "WPQ GTAW 6G")
+        for path in ("/ready", "/ready/xlsx"):
+            status, answer, _ = self.call("POST", path, {"workers": [{"worker": "BFID-00-00042"}]})
+            self.assertEqual((status, list(answer)), (400, ["error"]))
+            self.assertEqual(self.call("POST", path, self.ready_body(), headers={"Origin": "http://elsewhere.invalid"})[0],
+                             403)
+        self.assertEqual(kept(), before)
+
+    def test_the_work_ready_check_needs_the_key(self):   # D185, as every call does
+        self.server.shutdown()
+        self.server.server_close()
+        self.start(token="an-invented-token-0123456789")
+        self.assertEqual(self.call("POST", "/ready", self.ready_body())[0], 401)
+        self.assertEqual(self.call("POST", "/ready", self.ready_body(),
+                                   headers={"X-Reader-Token": "an-invented-token-0123456789"})[0], 200)
+
+    def test_without_its_rules_the_work_ready_check_is_off(self):   # D185
+        self.server.shutdown()
+        self.server.server_close()
+        self.start(rules=self.folder / "no-such-rules.json")
+        self.assertNotIn("ready-check", self.call("GET", "/health")[1]["abilities"])
+        for path in ("/ready", "/ready/xlsx"):
+            status, answer, _ = self.call("POST", path, self.ready_body())
+            self.assertEqual(status, 501)
+            self.assertIn("rules", answer["error"])
+
+    def test_the_ready_list_needs_the_copies_and_the_check_does_not(self):   # D185
+        saved, self.cv_service.athena_fill = self.cv_service.athena_fill, None
+        try:
+            self.assertEqual(self.call("POST", "/ready/xlsx", self.ready_body())[0], 501)
+            self.assertEqual(self.call("POST", "/ready", self.ready_body())[0], 200)
+            self.assertEqual(self.call("GET", "/health")[1]["abilities"], ["cv-reading", "ready-check"])
+        finally:
+            self.cv_service.athena_fill = saved
 
     def test_it_never_keeps_data_inside_the_repo(self):
         with self.assertRaises(SystemExit):

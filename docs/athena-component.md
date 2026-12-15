@@ -150,13 +150,16 @@ the planned calls get their exact shapes, and this table its **built** mark, in 
 | `POST /checked` | CV reading | built | Keeps the answers a person checked (never ATHENA's own checks) |
 | `POST /fill/xlsx` | Excel and Word copies | built | Makes an Excel copy in memory |
 | `POST /fill/docx` | Excel and Word copies | built | Makes a Word copy of the BF CV in memory |
+| `POST /ready` | work-ready check | built | What each worker still lacks before "Mark work-ready": missing, expired, expiring or unchecked (D185) |
+| `POST /ready/xlsx` | work-ready check | built | The same check as an Excel list in memory: the ready list, the expiry dates and a summary by trade (D185) |
 | `GET /documents` | worker documents | planned, KB-4 | One worker's filed documents by kind (ID proof, CV, Bank, Certificates, Other), from DS-4's `documents.json` |
 | `GET /documents/file` | worker documents | planned, KB-4 | One filed document's bytes, only from under the filed folder |
 | `POST /macro` | macro maker | planned, KB-3 | One call of the macro maker's wizard (`compiler/athena_web.py`, the bridge ATHENA Offline's page uses), run by the private Python instead of the browser's; its actions include `suggest` (D183) |
 
-`/health` also lists ATHENA's commit (`commit`), which abilities this copy has (`abilities`: `cv-reading`, and `copies` only when
-it can make the files; `documents` in KB-4 and `macro` in KB-3, when they are built) and its own process (`pid`), so BlueForce
-shows only those (built in KB-2, D182; the fields were added, so the API stays 4).
+`/health` also lists ATHENA's commit (`commit`), which abilities this copy has (`abilities`: `cv-reading`, `copies` only when
+it can make the files, `ready-check` when the work-ready rules were read (D185); `documents` in KB-4 and `macro` in KB-3, when
+they are built) and its own process (`pid`), so BlueForce shows only those (built in KB-2, D182; the fields and calls were added,
+so the API stays 4). The Excel ready list needs `copies` as well as `ready-check`.
 
 ## The macro maker's AI step
 

@@ -77,12 +77,12 @@ function fakeAthena() {
   return f;
 }
 
-function realAthena() {   // the repo's own reader and compiler, as athena\app holds them
+function realAthena() {   // the repo's own reader, compiler and domain data, as athena\app holds them
   const f = folders();
-  for (const part of ['reader', 'compiler']) {
+  for (const [part, kind] of [['reader', '.py'], ['compiler', '.py'], [path.join('data', 'domain'), '']]) {
     fs.mkdirSync(path.join(f.athena, 'app', part), { recursive: true });
     for (const name of fs.readdirSync(path.join(REPO, part))) {
-      if (name.endsWith('.py')) fs.copyFileSync(path.join(REPO, part, name), path.join(f.athena, 'app', part, name));
+      if (name.endsWith(kind)) fs.copyFileSync(path.join(REPO, part, name), path.join(f.athena, 'app', part, name));
     }
   }
   fs.writeFileSync(path.join(f.athena, 'MANIFEST.json'), JSON.stringify({ component: 'ATHENA', commit: COMMIT }));
@@ -225,7 +225,8 @@ function launcher(f, opts, how) {   // tests/node/fake_launcher.mjs, as BlueForc
 // ---- the module's promises --------------------------------------------------------------------------------------
 
 test('it knows the service\'s calls, size limit, port and API', () => {
-  assert.deepEqual([...CALLS], ['GET /health', 'POST /read', 'POST /checked', 'POST /fill/xlsx', 'POST /fill/docx']);
+  assert.deepEqual([...CALLS], ['GET /health', 'POST /read', 'POST /checked', 'POST /fill/xlsx', 'POST /fill/docx',
+    'POST /ready', 'POST /ready/xlsx']);
   assert.equal(MAX_BODY, 64 * 1024 * 1024);
   assert.equal(PORT, 5185);
   assert.deepEqual([...API], [4]);
@@ -597,6 +598,11 @@ test('the proxy: only the contract\'s calls, only from BlueForce\'s page, with t
         headers: Object.assign({ Origin: 'http://localhost:5182' }, json) })).status, 200);   // the origin it was given
       assert.equal((await call(web, 'POST', '/athena/checked', { body: '{}',
         headers: Object.assign({ Origin: 'HTTP://LOCALHOST:5182' }, json) })).status, 200);
+      for (const ready of ['/ready', '/ready/xlsx']) {   // D185: the work-ready check and its Excel list
+        answer = await call(web, 'POST', `/athena${ready}`, { body: '{}', headers: json });
+        assert.deepEqual([answer.status, answer.json.path, answer.json.headers['x-reader-token']],
+          [200, ready, athena.headers()['X-Reader-Token']]);
+      }
 
       for (const [headers, status] of [[{ Origin: 'http://evil.example' }, 403], [{ Origin: 'null' }, 403],
         [{ Origin: `http://localhost:${web}.evil.example` }, 403], [{ 'Sec-Fetch-Site': 'cross-site' }, 403],
@@ -694,6 +700,7 @@ test('the real reader: ready with its key, through the proxy, then stopped', { s
     assert.deepEqual([health.ok, health.api, health.engine, health.commit], [true, 4, 'ATHENA CV reader', COMMIT]);
     assert.ok(health.abilities.includes('cv-reading'));
     assert.equal(health.abilities.includes('copies'), health.fill.includes('xlsx'));
+    assert.ok(health.abilities.includes('ready-check'), 'the work-ready rules travel in data/domain (D185)');
     assert.equal((await call(port, 'GET', '/health')).status, 401);
 
     const web = await listen(server);
@@ -706,6 +713,11 @@ test('the real reader: ready with its key, through the proxy, then stopped', { s
     const sheet = await call(web, 'POST', '/athena/fill/xlsx', { headers: json,
       body: JSON.stringify({ sheets: [{ name: 'Workers', columns: ['Name'], rows: [['Sample Tester']] }] }) });
     assert.equal(sheet.status, health.fill.includes('xlsx') ? 200 : 501, sheet.bytes.toString());
+    const ready = await call(web, 'POST', '/athena/ready', { headers: json, body: JSON.stringify({ asOf: '2026-12-15',
+      workers: [{ worker: 'W-0001', documents: ['CV'], bfCv: { trade: 'Fitter' } }] }) });
+    assert.equal(ready.status, 200, ready.bytes.toString());
+    assert.deepEqual([ready.json.asOf, ready.json.results[0].ready, ready.json.results[0].counts],
+      ['2026-12-15', false, { ok: 0, missing: 3, expired: 0, expiring: 0, toCheck: 1 }]);
     assert.equal((await call(web, 'POST', '/athena/checked', { headers: Object.assign({ Origin: 'http://evil.example' }, json),
       body: '{}' })).status, 403);
 
