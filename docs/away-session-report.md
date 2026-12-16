@@ -9,6 +9,62 @@ Claude Code on the web did W1 to W4 of `docs/away-session-2026-12-14.md`, on the
 - Every test and example uses invented data. `samples/kgc/` was never opened.
 - The session ran past midnight, so D184 and this report are dated 15 Dec 2026.
 
+## Hand-back steps for Claude on Boss's PC (16 Dec 2026): start here
+
+These steps replace the two "For Claude on Boss's PC" lists below where they differ. **Boss's choices (16 Dec 2026):**
+
+- merge into local `main` and push nothing to GitHub, `main` included;
+- ask Boss the open questions only when the next work needs an answer, one at a time, each with its recommendation;
+- after the merge and the checks, report to Boss and stop.
+
+**1. Fetch** the five branches, without touching local `main`:
+
+```
+git fetch https://github.com/4ptech2/ATHENA "refs/heads/claude/*:refs/remotes/away/claude/*"
+```
+
+Each branch holds the ones before it. Each tip must be the commit below; the message Boss pasted names the same commits,
+and the last one, which holds this section. If a tip differs, stop and tell Boss.
+
+| Order | Branch | Tip | Decision | What |
+| --- | --- | --- | --- | --- |
+| 1 | `claude/kb4-filer-guard` | `a514614` | D181 | W1: the document filer refuses `athena\` |
+| 2 | `claude/kb2-start` | `0bb2f17` | D182 | W2: KB-2's start module, `/health`'s commit and abilities |
+| 3 | `claude/kb3-help-suggest` | `270809e` | D183 | W3: Help and "Suggest for the corpus" on the macro maker's page |
+| 4 | `claude/kb5-7-design` | `4c6472b` | D184 | W4: the KB-5 to KB-7 designs and this report |
+| 5 | `claude/ready-check` | in Boss's message | D185 | the work-ready check |
+
+**2. Before merging, check two things:**
+
+- `git log --oneline 99246bb..main`: has local `main` moved since `99246bb`, the copy pushed on 14 Dec? If it has, expect
+  conflicts in `DECISIONS.md`'s last rows and in CLAUDE.md item 10. Keep both sides. Never merge
+  `docs/kgc-athena-context.md` by hand: take either side, then run `python compiler/gen_context.py`.
+- Did local `main` use any of D181 to D185? `99246bb` said "Next free decision number on this PC: D185". If D185 (or another of
+  them) is taken, give this work's row the next free number at its merge. Change it everywhere the branch cites it: search
+  the piece's changes for the old number in DECISIONS.md, CLAUDE.md, docs, code comments and tests. Then tell Boss.
+
+**3. Review and merge one piece at a time**, in the table's order:
+
+- Read each piece's diff against the one before: W1 against `99246bb`, W2 against W1's tip, and so on.
+- Merge it with `git merge --no-ff <tip>` and a message naming the piece and its decision. One merge a piece, so any one can be
+  undone alone.
+
+**4. Run on Windows** after the last merge, and after any merge that had a conflict:
+
+- the five checks of CLAUDE.md, **with** `test_fill` and `test_samples` (the away session left them out: they read
+  `samples/kgc/`);
+- `node --test tests\node\athena_start.test.mjs` on Node 22, and Electron 22's Node 16 through `ATHENA_NODE16`;
+- a fresh `packaging\build_component.py` build (it now carries `blueforce\` and `data\domain\ready_rules.json`), then
+  `packaging\check_component.py`;
+- `dist\*.bas` should not change; commit them only if they did.
+
+If something fails, find the cause and fix it on a local `claude/` branch as usual. Never weaken a test to get to green.
+
+**5. Report to Boss and stop.** Say what merged, the checks' counts, and anything renumbered or fixed. Then wait for his next
+step. Push nothing to GitHub.
+
+**6. The open questions:** 7 in "Questions for Boss" below and 4 in the D185 section. Ask each only when the next work needs it.
+
 ## The four branches
 
 | Branch | Tip | What it does |
